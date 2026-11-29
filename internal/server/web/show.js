@@ -191,7 +191,6 @@ async function autoMicStart() {
   const src = ctx.createMediaStreamSource(stream);
   const an = ctx.createAnalyser();
   an.fftSize = 1024; an.smoothingTimeConstant = 0;
-  const proc = ctx.createScriptProcessor(512, 1, 1);
   const sr = ctx.sampleRate, binHz = sr / an.fftSize;
   const spec = new Float32Array(an.frequencyBinCount), prev = new Float32Array(an.frequencyBinCount);
   const lo = Math.max(1, Math.round(40 / binHz)), hi = Math.round(4000 / binHz);
@@ -206,9 +205,8 @@ async function autoMicStart() {
   let sum = 0, n = 0, sent = 0, lastOnset = 0, lastFlux = 0, rising = false;
   let period = 0, nextBeat = 0;
   const dt = 512 / sr * 1000;
-  proc.onaudioprocess = ev => {
+  const onBlock = d => {
     const now = performance.now();
-    const d = ev.inputBuffer.getChannelData(0);
     let e = 0;
     for (let i = 0; i < d.length; i++) e += d[i] * d[i];
     sum += e; n += d.length;
@@ -317,8 +315,9 @@ async function autoMicStart() {
       micView.bpm = bpm;
     }
   }
-  src.connect(an); src.connect(proc); proc.connect(ctx.destination);
-  return { stop() { proc.disconnect(); an.disconnect(); src.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); micView.bpm = 0; micView.conf = 0; } };
+  src.connect(an);
+  const untap = await micTap(ctx, an, 512, onBlock);
+  return { stop() { untap(); an.disconnect(); src.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); micView.bpm = 0; micView.conf = 0; } };
 }
 
 // the picture of what the mic hears
