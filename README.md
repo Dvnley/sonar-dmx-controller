@@ -134,9 +134,10 @@ white crests on the spider's own white channel.
 
 ## Serato tempo (Ableton Link)
 
-The app listens for Ableton Link, which Serato DJ Pro can share (in Serato:
-Setup > Expansion Packs > enable Ableton Link, then click the LINK button at
-the top so it lights up). Serato must be on the same Mac or the same network.
+The app listens for Ableton Link, which Serato DJ Pro can share: click the LINK
+button in the top-left corner of the main Serato window so it lights up
+(Serato also asks for Simple or Smart Sync and Snap to Beatgrid in Setup >
+DJ Preferences). Serato must be on the same Mac or the same network.
 When a Link session shows up:
 
 - a green "Serato linked · 124 BPM" pill appears on the Show tab,
@@ -147,7 +148,9 @@ When a Link session shows up:
 
 Serato's tempo wins over the mic and Tap while it is linked. The app only
 listens; it never changes Serato's tempo. The first time, macOS may ask
-whether to allow incoming network connections: allow it.
+whether to allow incoming network connections: allow it. On macOS 15 or
+later, also turn on Serato DJ Pro and Terminal in System Settings > Privacy &
+Security > Local Network.
 
 ## Pages
 
