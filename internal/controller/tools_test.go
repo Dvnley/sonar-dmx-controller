@@ -149,3 +149,18 @@ func TestSeratoLinkTempoDrivesTheBeat(t *testing.T) {
 		t.Fatal("link should time out")
 	}
 }
+
+func TestWaveformColorsFollowTheBands(t *testing.T) {
+	c, _ := rigTest(t)
+	if err := c.StartProgram([]int{0}, ProgramRun{Program: "waveform", Speed: 50}); err != nil { // the wash
+		t.Fatal(err)
+	}
+	c.MicBands(1, 0.1, 0.1) // a kick drum
+	if f := c.Frames()[0]; f[16] < 200 || f[17] > 40 || f[18] > 40 {
+		t.Fatalf("bass should be red %v", f[16:19])
+	}
+	c.MicBands(0.1, 0.1, 0.9) // hi-hats
+	if f := c.Frames()[0]; f[18] < 180 || f[16] > 40 {
+		t.Fatalf("highs should be blue %v", f[16:19])
+	}
+}

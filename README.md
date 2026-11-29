@@ -152,6 +152,16 @@ whether to allow incoming network connections: allow it. On macOS 15 or
 later, also turn on Serato DJ Pro and Terminal in System Settings > Privacy &
 Security > Local Network.
 
+## Waveform colors
+
+The "Waveform colors" effect (and the ready-made look of the same name)
+colors the lights the way Serato colors its waveform: red for bass, green for
+mids, blue for highs. It listens with the Mac's mic, so keep the Show tab open
+in Safari on the Mac; tap anywhere on the page (or the Listen button) the first
+time so Safari opens the mic. With nothing heard it drifts slowly in purple.
+The Size slider spreads it, so some lights lean to the bass and others to the
+highs.
+
 ## Pages
 
 - **Show** (the default; the other tabs are behind **More**): pick a light at the top (or Everything) and the panel below shows only what that light can do. At the top:

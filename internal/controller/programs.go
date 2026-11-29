@@ -28,6 +28,7 @@ var Programs = []ProgramInfo{
 	{"fire", "Fire"}, {"sparkle", "Sparkle"},
 	{"breathe", "Breathe"}, {"heartbeat", "Heartbeat"}, {"lightning", "Lightning"},
 	{"ocean", "Ocean"}, {"sunset", "Sunset"}, {"disco", "Disco"}, {"water", "Water"},
+	{"waveform", "Waveform colors"},
 }
 
 // Palettes are the program variations.
@@ -294,6 +295,9 @@ func (c *Controller) applyPrograms(fixtures []fixture.Fixture, now time.Time) {
 				continue
 			}
 			rgb, level := programColor(r, pos, k, n)
+			if r.Program == "waveform" {
+				rgb, level = c.waveformColor(r, now, k, n)
+			}
 			f := fixtures[i]
 			f.Values = append(fixture.Values(nil), f.Values...)
 			setRGB(&f, scale8(rgb[0], level), scale8(rgb[1], level), scale8(rgb[2], level))

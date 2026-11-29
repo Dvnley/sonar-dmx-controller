@@ -199,6 +199,10 @@ async function autoMicStart() {
   const edges = [];
   for (let i = 0; i <= 24; i++) edges.push(Math.max(1, Math.round(40 * Math.pow(300, i / 24) / binHz)));
   const fluxHist = [], onsets = [];
+  const hz = f => Math.max(1, Math.round(f / binHz));
+  const bandBins = [[hz(40), hz(200)], [hz(200), hz(2500)], [hz(2500), hz(12000)]];
+  const bandPeak = [-80, -80, -80], bandVal = [0, 0, 0];
+  let bandSent = 0;
   let sum = 0, n = 0, sent = 0, lastOnset = 0, lastFlux = 0, rising = false;
   let period = 0, nextBeat = 0;
   const dt = 512 / sr * 1000;
@@ -253,6 +257,21 @@ async function autoMicStart() {
       }
       nextBeat += period;
       if (nextBeat < now) nextBeat = now + period;
+    }
+    // Serato-style colors: how strong the bass, mids and highs are, each
+    // against its own recent peak (a laptop mic hears little bass)
+    for (let j = 0; j < 3; j++) {
+      let p = 0;
+      for (let i = bandBins[j][0]; i < bandBins[j][1] && i < spec.length; i++) p += Math.pow(10, Math.max(spec[i], -110) / 10);
+      const db = 10 * Math.log10(p + 1e-12);
+      bandPeak[j] = Math.max(db, bandPeak[j] - dt / 1000 * 0.6, -80); // forgets about 0.6 dB a second
+      const v = Math.min(1, Math.max(0, 1 - (bandPeak[j] - db) / 24));
+      bandVal[j] = v > bandVal[j] ? v : bandVal[j] + (v - bandVal[j]) * 0.25; // quick up, gentle down
+    }
+    if (rms < 0.0008) bandVal.fill(0);
+    if (now - bandSent >= 50) {
+      bandSent = now;
+      fetch("/api/mic/bands", { method: "POST", body: JSON.stringify({ bass: +bandVal[0].toFixed(3), mid: +bandVal[1].toFixed(3), high: +bandVal[2].toFixed(3) }) }).catch(() => {});
     }
     micView.quietFor = rms < 0.0015 ? micView.quietFor + dt : 0;
     if (now - sent >= 250) {
@@ -385,7 +404,32 @@ function renderAuto() {
   }
   if (Date.now() - autoSensTouched > 3000) { $("#sh-autosens").value = a.sensitivity; $("#sh-autosensv").textContent = sensWord(a.sensitivity); }
   $(".sh-sens").classList.toggle("hidden", !micOK);
-  if (!a.on && autoMic) { autoMic.stop(); autoMic = null; }
+  if (!a.on && !waveformOn() && autoMic) { autoMic.stop(); autoMic = null; }
+  renderWaveNote();
+}
+
+// ---------- Waveform colors ----------
+// The effect needs the mic; Safari only opens it after a tap or click.
+function waveformOn() { return !!(state && state.perform && (state.perform.runs || []).some(r => r.program === "waveform")); }
+async function waveMicStart() {
+  if (!micOK || autoMic || !waveformOn()) return;
+  try { autoMic = await autoMicStart(); } catch (e) { showError("Could not open the mic: " + e.message + ". In Safari, allow the microphone for this page (Safari › Settings for This Website)."); }
+}
+document.addEventListener("click", () => setTimeout(waveMicStart, 300), true);
+function renderWaveNote() {
+  const el = $("#sh-wave");
+  if (!el) return;
+  const on = waveformOn();
+  el.classList.toggle("hidden", !on);
+  if (!on) return;
+  const txt = !micOK ? "Waveform colors listen with the Mac's mic: keep the Show tab open in Safari on the Mac."
+    : autoMic ? "<i></i>Waveform colors · red bass, green mids, blue highs"
+    : `Waveform colors need the mic. <button class="sh-small" id="sh-wavego">Listen</button>`;
+  if (el.dataset.t !== txt) {
+    el.dataset.t = txt; el.innerHTML = txt;
+    const b = $("#sh-wavego");
+    if (b) b.onclick = waveMicStart;
+  }
 }
 
 // ---------- quick looks, tips and keys ----------
@@ -598,6 +642,7 @@ const FX_PREVIEW = {
   ocean: "linear-gradient(90deg,#001eff,#00dcb4,#001eff)",
   sunset: "linear-gradient(90deg,#ff8c00,#ff3200,#ff003c,#aa00c8)",
   disco: "linear-gradient(90deg,#ff00c8,#ffe600,#00dcff,#5a00ff)",
+  waveform: "linear-gradient(90deg,#ff1a1a 0 30%,#ffffff 30% 38%,#1aff3a 38% 62%,#1a50ff 62%)",
   water: "linear-gradient(90deg,#0019ff,#0096ff,#ebf5ff,#0096ff,#0019ff)",
 };
 function choices(name, items, current) {

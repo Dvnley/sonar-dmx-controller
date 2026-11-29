@@ -86,6 +86,7 @@ type Controller struct {
 	sweep    *Sweep
 	manual   map[int]map[int]uint8 // hand faders: universe -> channel -> value
 	auto     autoState
+	bands    micBands
 	// tools
 	flashColor string
 	undo       *Mood

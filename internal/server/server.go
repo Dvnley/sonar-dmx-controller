@@ -327,6 +327,17 @@ func New(c *controller.Controller, opts Options) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 		}
 	})
+	mux.HandleFunc("POST /api/mic/bands", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Bass float64 `json:"bass"`
+			Mid  float64 `json:"mid"`
+			High float64 `json:"high"`
+		}
+		if decode(w, r, &body) {
+			c.MicBands(body.Bass, body.Mid, body.High)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	})
 	mux.HandleFunc("POST /api/beat", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Source string `json:"source"`

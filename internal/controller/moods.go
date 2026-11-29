@@ -652,6 +652,10 @@ func (c *Controller) moodInfos() []MoodInfo {
 			case "fire":
 				add("rgb(255,30,0)")
 				add("rgb(255,140,0)")
+			case "waveform":
+				add("rgb(255,0,0)")
+				add("rgb(0,255,0)")
+				add("rgb(0,0,255)")
 			case "water":
 				add("rgb(0,25,255)")
 				add("rgb(0,150,255)")
