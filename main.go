@@ -20,6 +20,7 @@ import (
 
 	"github.com/dvnley/sonar-dmx-controller/internal/artnet"
 	"github.com/dvnley/sonar-dmx-controller/internal/controller"
+	"github.com/dvnley/sonar-dmx-controller/internal/link"
 	"github.com/dvnley/sonar-dmx-controller/internal/server"
 )
 
@@ -84,6 +85,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go ctl.Run(ctx)
+	// follow Serato (or any Ableton Link app) when it shares its tempo
+	if l, err := link.Listen(ctl.LinkTempo); err != nil {
+		log.Printf("Ableton Link: not listening (%v); Serato tempo sync is off", err)
+	} else {
+		defer l.Close()
+		log.Printf("Ableton Link: listening. In Serato DJ Pro turn on Link and the lights follow its tempo.")
+	}
 
 	srv := &http.Server{Handler: server.New(ctl, opts)}
 	go func() {

@@ -132,6 +132,23 @@ water*). Keys on the Mac: **A** Auto, **B** Blackout, **F** Flash (hold),
 The **Water** effect ripples blue and white through the lights, with the
 white crests on the spider's own white channel.
 
+## Serato tempo (Ableton Link)
+
+The app listens for Ableton Link, which Serato DJ Pro can share (in Serato:
+Setup > Expansion Packs > enable Ableton Link, then click the LINK button at
+the top so it lights up). Serato must be on the same Mac or the same network.
+When a Link session shows up:
+
+- a green "Serato linked · 124 BPM" pill appears on the Show tab,
+- effects and spot moves switch to following the beat, so they speed up and
+  slow down with the DJ's tempo on their own (and Auto keeps time with it),
+- a note pops up when the tempo moves by 2 BPM or more, and the Safari tab
+  title shows the new BPM if the tab is in the background.
+
+Serato's tempo wins over the mic and Tap while it is linked. The app only
+listens; it never changes Serato's tempo. The first time, macOS may ask
+whether to allow incoming network connections: allow it.
+
 ## Pages
 
 - **Show** (the default; the other tabs are behind **More**): pick a light at the top (or Everything) and the panel below shows only what that light can do. At the top:

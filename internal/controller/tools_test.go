@@ -120,3 +120,32 @@ func TestScheduleCanTurnOnAutoAndItSurvivesARestart(t *testing.T) {
 		t.Fatal("off should be remembered")
 	}
 }
+
+func TestSeratoLinkTempoDrivesTheBeat(t *testing.T) {
+	c, now := rigTest(t)
+	if err := c.StartProgram(nil, ProgramRun{Program: "pulse", Speed: 50}); err != nil {
+		t.Fatal(err)
+	}
+	c.LinkTempo(124, 2)
+	s := c.State()
+	if !s.Perform.Beat.Link || s.Perform.Beat.BPM < 123.9 || s.Perform.Beat.BPM > 124.1 || !s.Show.Music {
+		t.Fatalf("beat %+v music %v", s.Perform.Beat, s.Show.Music)
+	}
+	if !s.Perform.Runs[0].Music {
+		t.Fatal("effects should follow the beat")
+	}
+	before := c.beats.position(*now)
+	*now = now.Add(time.Second)
+	c.LinkTempo(128, 2)
+	if got := c.beats.position(*now) - before; got < 2.0 || got > 2.1 { // 124 BPM for a second
+		t.Fatalf("beats in a second %v", got)
+	}
+	c.Beat("mic") // the mic does not fight Serato
+	if c.State().Perform.Beat.BPM != 128 {
+		t.Fatalf("bpm %v", c.State().Perform.Beat.BPM)
+	}
+	*now = now.Add(10 * time.Second)
+	if c.State().Perform.Beat.Link {
+		t.Fatal("link should time out")
+	}
+}

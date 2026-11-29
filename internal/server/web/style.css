@@ -539,3 +539,12 @@ body[data-tab="faders"] #status.bad, body[data-tab="faders"] #status.mid { displ
 }
 .sh-check { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(720px, calc(100% - 32px)); z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
 #sh-checkbtn.on { border-color: var(--ok); }
+
+/* Serato link */
+.sh-linkpill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: rgba(46,204,113,.14); color: var(--ok); font-size: 13px; }
+.sh-linkpill i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.sh-linkpill b { color: var(--text); }
+.sh-toast { position: fixed; left: 50%; top: 70px; transform: translate(-50%, -20px); opacity: 0; pointer-events: none; z-index: 30; display: flex; gap: 12px; align-items: center;
+  padding: 12px 16px; border-radius: 14px; background: #1b2232; border: 1px solid #34507a; box-shadow: 0 10px 30px rgba(0,0,0,.6); transition: opacity .25s, transform .25s; width: max-content; max-width: calc(100% - 32px); }
+.sh-toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.sh-linkpill:not(.hidden) { align-self: flex-start; }

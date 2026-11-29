@@ -274,7 +274,7 @@ func (c *Controller) autoChange(now time.Time, moment string, fadeSec float64) {
 func (c *Controller) autoSpeed(now time.Time) {
 	a := &c.auto
 	speed := math.Round(10 + 80*a.energy)
-	music := c.beatLive(now) && c.autoListening(now)
+	music := c.beatLive(now) && (c.autoListening(now) || c.beats.linkLive(now))
 	if music {
 		// with a beat the speed picks how many changes per beat
 		speed = math.Round(20 + 60*a.energy)

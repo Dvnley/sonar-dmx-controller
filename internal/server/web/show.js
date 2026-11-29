@@ -446,6 +446,44 @@ document.addEventListener("keyup", e => {
   if (tab === "show" && HIT_KEYS[e.key.toLowerCase()]) api("/api/hit", { on: false });
 });
 
+// ---------- Serato (Ableton Link) ----------
+// When Serato shares its tempo the lights follow it by themselves; this
+// shows that it's linked and pops up a note when the DJ changes tempo.
+let linkWas = false, tempoShown = 0, tempoCand = 0, tempoCandAt = 0, toastT = 0;
+const baseTitle = document.title;
+function toast(html, ms) {
+  let el = $("#sh-toast");
+  if (!el) { el = document.createElement("div"); el.id = "sh-toast"; el.className = "sh-toast"; document.body.appendChild(el); }
+  el.innerHTML = html;
+  el.classList.add("show");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { el.classList.remove("show"); document.title = baseTitle; }, ms || 6000);
+  const f = $("#sh-toastfollow", el);
+  if (f) f.onclick = () => { $("#sh-music").checked = true; $("#sh-music").onchange(); el.classList.remove("show"); };
+}
+function renderLink(beat, sh) {
+  const pill = $("#sh-link");
+  pill.classList.toggle("hidden", !beat.link);
+  if (beat.link) pill.innerHTML = `<i></i>Serato linked · <b>${Math.round(beat.bpm)} BPM</b>`;
+  const now = Date.now(), bpm = Math.round(beat.bpm || 0);
+  if (beat.link && !linkWas) {
+    toast(`<b>Linked to Serato.</b> The lights now follow its tempo (${bpm} BPM).`);
+    tempoShown = bpm;
+  }
+  linkWas = beat.link;
+  if (!beat.link || !bpm) return;
+  // a new tempo that holds for two seconds
+  if (bpm !== tempoCand) { tempoCand = bpm; tempoCandAt = now; }
+  if (Math.abs(bpm - tempoShown) >= 2 && now - tempoCandAt > 2000) {
+    const up = bpm > tempoShown;
+    tempoShown = bpm;
+    toast(`<b>Tempo ${up ? "up" : "down"} to ${bpm} BPM.</b> ` + (sh.music || (state.auto && state.auto.on)
+      ? "The lights are following it."
+      : `The lights aren't following the beat. <button id="sh-toastfollow" class="primary">Follow it</button>`));
+    if (document.hidden) document.title = `♪ ${bpm} BPM · ${baseTitle}`;
+  }
+}
+
 // ---------- render ----------
 function renderShow() {
   if (tab !== "show" || !state || !state.show) return;
@@ -479,7 +517,8 @@ function renderShow() {
     $("#sh-tap").classList.toggle("hidden", !sh.music);
   }
   const bpm = $("#sh-bpm");
-  bpm.textContent = sh.music ? (p.beat.live ? `${Math.round(p.beat.bpm)} BPM` : "waiting for a beat") : "";
+  bpm.textContent = p.beat.link ? "" : sh.music ? (p.beat.live ? `${Math.round(p.beat.bpm)} BPM` : "waiting for a beat") : "";
+  renderLink(p.beat, sh);
   const bo = $("#sh-blackout");
   bo.classList.toggle("on", state.blackout);
   bo.textContent = state.blackout ? "Lights are off · tap to bring back" : "Blackout";

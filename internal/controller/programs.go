@@ -77,6 +77,15 @@ type BeatClock struct {
 	taps   []time.Time
 	count  float64
 	Source string
+	// Ableton Link (Serato): the session tempo, which wins over the mic
+	// and taps while it keeps coming
+	linkSeen  time.Time
+	linkPeers int
+}
+
+// linkLive is true while a Link session keeps announcing its tempo.
+func (b *BeatClock) linkLive(now time.Time) bool {
+	return !b.linkSeen.IsZero() && now.Sub(b.linkSeen) < 4*time.Second
 }
 
 // BeatState is the music part of GET /api/state.
@@ -84,6 +93,8 @@ type BeatState struct {
 	BPM    float64 `json:"bpm"`
 	Source string  `json:"source"`
 	Live   bool    `json:"live"` // a beat arrived in the last few seconds
+	Link   bool    `json:"link"` // following an Ableton Link session (Serato)
+	Peers  int     `json:"peers,omitempty"`
 }
 
 func (b *BeatClock) beat(now time.Time, source string) {
@@ -129,7 +140,10 @@ func (b *BeatClock) position(now time.Time) float64 {
 }
 
 func (b *BeatClock) state(now time.Time) BeatState {
-	s := BeatState{Source: b.Source, Live: !b.last.IsZero() && now.Sub(b.last) < 4*time.Second}
+	s := BeatState{Source: b.Source, Live: !b.last.IsZero() && now.Sub(b.last) < 4*time.Second, Link: b.linkLive(now)}
+	if s.Link {
+		s.Peers = b.linkPeers
+	}
 	if b.period > 0 {
 		s.BPM = math.Round(60/b.period.Seconds()*10) / 10
 	}
@@ -143,7 +157,48 @@ func (c *Controller) Beat(source string) {
 	if source != "tap" {
 		source = "mic"
 	}
+	if c.beats.linkLive(c.now()) {
+		return // Serato's tempo wins
+	}
 	c.beats.beat(c.now(), source)
+}
+
+// LinkTempo takes the tempo of an Ableton Link session (Serato DJ Pro with
+// Link on). The beat clock runs at that tempo, and the first time a session
+// shows up the effects switch to following the beat, so they speed up and
+// slow down with the DJ without anyone touching the Speed slider.
+func (c *Controller) LinkTempo(bpm float64, peers int) {
+	if bpm < 20 || bpm > 999 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.now()
+	b := &c.beats
+	if !b.linkLive(now) && !c.showMusic {
+		speed := 50.0
+		if c.showSpeedSet {
+			speed = c.showSpeed
+		}
+		c.showSpeed, c.showMusic, c.showSpeedSet = speed, true, true
+		for _, r := range c.runs {
+			r.rebase(now)
+			r.Music = true
+		}
+		for _, r := range c.moves {
+			r.Music = true
+		}
+	}
+	// fold DJ tempos like 70 or 175 into the range the lights like
+	for bpm < 70 {
+		bpm *= 2
+	}
+	for bpm > 180 {
+		bpm /= 2
+	}
+	b.count = b.position(now)
+	b.period = time.Duration(60 / bpm * float64(time.Second))
+	b.last, b.linkSeen, b.linkPeers, b.Source = now, now, peers, "link"
 }
 
 // StartProgram runs a program on the given color fixtures (nil = all),
