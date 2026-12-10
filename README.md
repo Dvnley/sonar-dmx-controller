@@ -121,6 +121,22 @@ On the Show tab the **Looks** row plays any saved look with one tap
 water*). Keys on the Mac: **A** Auto, **B** Blackout, **F** Flash (hold),
 **S** Strobe, **1-9** the first nine looks.
 
+**Holiday looks** have their own **Holidays** row under the looks, with the
+next holiday first: *Christmas lights*, *Candy cane*, *Silent night*,
+*Festival of lights* (Hanukkah), *New Year's Eve*, *Valentine's*,
+*St Patrick's*, *Fourth of July*, *Halloween*, *Haunted house* and
+*Thanksgiving*. Each gives the wash, the spider and the spots their own job
+(for example on Halloween the spider adds its UV). They come with five new
+effects you can also use on their own: **Twinkle** (fairy lights), **Color
+march** (colors stepping along, like a red/green chase), **Fireworks**,
+**Candlelight** (uses the spider's amber) and **Spooky** (a dying-bulb
+flicker), plus holiday choices under **Effect colors** (Christmas, Candy
+cane, Winter, Hanukkah, Gold & silver, Valentine, Shamrock, Stars & stripes,
+Halloween, Harvest). An existing setup gets the holiday looks once after the
+update; your own looks are not touched, and a holiday look you delete stays
+deleted. The spots stay on the open (white) slot of their color wheel in
+these looks, because the wheel's colors aren't mapped yet.
+
 **More tools on the Show tab:**
 - **Hold for color**: hold White, Red, Blue, Green, UV or Amber and every light goes that color until you let go (keys: hold W, R, U).
 - **Strobe speed**: Slow, Medium or Fast for the Strobe button.

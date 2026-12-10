@@ -26,6 +26,7 @@ import (
 type Mood struct {
 	ID       string         `json:"id"`
 	Name     string         `json:"name"`
+	Holiday  string         `json:"holiday,omitempty"` // set on the ready-made holiday looks
 	Fixtures []SceneFixture `json:"fixtures"`
 	Runs     []ProgramRun   `json:"runs,omitempty"`
 	Moves    []MoveRun      `json:"moves,omitempty"` // movement of the moving lights
@@ -69,6 +70,7 @@ type crossfade struct {
 type MoodInfo struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
+	Holiday string   `json:"holiday,omitempty"`
 	Colors  []string `json:"colors"`
 	Program string   `json:"program,omitempty"`
 	Speed   float64  `json:"speed"`
@@ -619,7 +621,7 @@ func (c *Controller) scheduleState() ScheduleState {
 func (c *Controller) moodInfos() []MoodInfo {
 	out := []MoodInfo{}
 	for _, m := range c.cfg.Moods {
-		info := MoodInfo{ID: m.ID, Name: m.Name, Colors: []string{}, Points: c.pointColors(m), Motion: m.Motion, MoveTxt: m.Motion.MotionLabel()}
+		info := MoodInfo{ID: m.ID, Name: m.Name, Holiday: m.Holiday, Colors: []string{}, Points: c.pointColors(m), Motion: m.Motion, MoveTxt: m.Motion.MotionLabel()}
 		seen := map[string]bool{}
 		add := func(css string) {
 			if !seen[css] && len(info.Colors) < 6 && css != "rgb(0,0,0)" {
@@ -670,6 +672,9 @@ func (c *Controller) moodInfos() []MoodInfo {
 			case "lightning":
 				add("rgb(10,0,90)")
 				add("rgb(255,255,255)")
+			case "candle":
+				add("rgb(255,90,0)")
+				add("rgb(255,150,30)")
 			default:
 				for _, p := range Palettes[clamp(r.Variation, 0, len(Palettes)-1)].Colors {
 					add(fmt.Sprintf("rgb(%d,%d,%d)", p[0], p[1], p[2]))
