@@ -29,6 +29,8 @@ var Programs = []ProgramInfo{
 	{"breathe", "Breathe"}, {"heartbeat", "Heartbeat"}, {"lightning", "Lightning"},
 	{"ocean", "Ocean"}, {"sunset", "Sunset"}, {"disco", "Disco"}, {"water", "Water"},
 	{"waveform", "Waveform colors"},
+	{"twinkle", "Twinkle"}, {"march", "Color march"}, {"fireworks", "Fireworks"},
+	{"candle", "Candlelight"}, {"spooky", "Spooky"},
 }
 
 // Palettes are the program variations.
@@ -42,6 +44,17 @@ var Palettes = []struct {
 	{"Party", [][3]uint8{{255, 0, 200}, {0, 220, 255}, {255, 230, 0}, {90, 0, 255}}},
 	{"Red/Blue", [][3]uint8{{255, 0, 0}, {0, 0, 255}}},
 	{"Pink/Purple", [][3]uint8{{255, 40, 140}, {150, 0, 255}, {255, 0, 255}}},
+	// holiday colors
+	{"Christmas", [][3]uint8{{255, 0, 0}, {0, 255, 0}, {255, 170, 80}}},
+	{"Candy cane", [][3]uint8{{255, 0, 0}, {255, 255, 255}}},
+	{"Winter", [][3]uint8{{0, 60, 255}, {200, 220, 255}, {0, 160, 255}}},
+	{"Hanukkah", [][3]uint8{{0, 40, 255}, {255, 255, 255}, {60, 150, 255}}},
+	{"Gold & silver", [][3]uint8{{255, 160, 0}, {220, 225, 255}, {255, 200, 60}}},
+	{"Valentine", [][3]uint8{{255, 0, 30}, {255, 40, 140}, {255, 120, 170}}},
+	{"Shamrock", [][3]uint8{{0, 255, 0}, {0, 180, 40}, {255, 170, 0}}},
+	{"Stars & stripes", [][3]uint8{{255, 0, 0}, {255, 255, 255}, {0, 0, 255}}},
+	{"Halloween", [][3]uint8{{255, 80, 0}, {130, 0, 255}, {60, 255, 0}}},
+	{"Harvest", [][3]uint8{{255, 90, 0}, {255, 160, 0}, {200, 20, 0}}},
 }
 
 // ProgramRun is one running program.
@@ -52,8 +65,13 @@ type ProgramRun struct {
 	Size      float64 `json:"size"`      // 0-100: how far the pattern is spread across fixtures
 	Variation int     `json:"variation"` // palette index
 	Music     bool    `json:"music"`     // follow the music beat
-	start     time.Time
-	base      float64 // beats done before start, so a speed change does not jump
+	// extra color channels (amber, UV, white) kept on under the effect, on
+	// lights that have them
+	Amber uint8 `json:"amber,omitempty"`
+	UV    uint8 `json:"uv,omitempty"`
+	White uint8 `json:"white,omitempty"`
+	start time.Time
+	base  float64 // beats done before start, so a speed change does not jump
 }
 
 // rebase folds the beats done so far into base, before the speed changes.
@@ -232,6 +250,10 @@ func (c *Controller) StartProgram(targets []int, run ProgramRun) error {
 		if r.Program == run.Program && sameInts(r.Fixtures, fx) {
 			r.rebase(run.start)
 			run.base = r.base
+			if run.Amber == 0 && run.UV == 0 && run.White == 0 {
+				// a speed or color change keeps the extra channels
+				run.Amber, run.UV, run.White = r.Amber, r.UV, r.White
+			}
 		}
 	}
 	c.removeFromRuns(fx)
@@ -301,6 +323,15 @@ func (c *Controller) applyPrograms(fixtures []fixture.Fixture, now time.Time) {
 			f := fixtures[i]
 			f.Values = append(fixture.Values(nil), f.Values...)
 			setRGB(&f, scale8(rgb[0], level), scale8(rgb[1], level), scale8(rgb[2], level))
+			if r.Amber > 0 || r.UV > 0 || r.White > 0 {
+				setExtras(&f, r.Amber, r.UV, r.White, level)
+			}
+			if r.Program == "candle" {
+				// candles glow on the amber channel where there is one
+				if a := f.Find(fixture.Amber); a >= 0 {
+					f.Values[a] = max(f.Values[a], scale8(200, level))
+				}
+			}
 			if r.Program == "water" {
 				whiteFromRGB(&f) // the crests use a real white channel when there is one
 			}
@@ -416,6 +447,62 @@ func programColor(r *ProgramRun, pos float64, k, n int) ([3]uint8, float64) {
 		h := noise(t, k)
 		r8, g8, b8 := hsv(h, 1, 1)
 		return [3]uint8{r8, g8, b8}, 1
+	case "twinkle":
+		// like a string of fairy lights: each light holds a color and
+		// gently twinkles, with the odd bright white glint
+		c0 := at(math.Floor(pos/8) + math.Round(off*float64(n)))
+		t := pos * 1.5
+		i0 := math.Floor(t)
+		u := t - i0
+		u = u * u * (3 - 2*u)
+		level := 0.3 + 0.7*(noise(i0, k)*(1-u)+noise(i0+1, k)*u)
+		g := math.Floor(pos * 3)
+		if noise(g+500, k) > 0.88 {
+			glint := 1 - (pos*3 - g)
+			return mixRGB(c0, [3]uint8{255, 255, 255}, glint*0.8), 1
+		}
+		return c0, level
+	case "march":
+		// the colors step along one by one, each change a quick soft fade
+		x := pos - off*float64(len(pal))
+		i := math.Floor(x)
+		t := clampF((x-i-0.75)/0.25, 0, 1)
+		return mixRGB(at(i), at(i+1), t), 1
+	case "fireworks":
+		// bursts of color that flash white, fade and crackle, then dark
+		x := pos/2 + noise(3, k)*spread
+		b := math.Floor(x)
+		t := (x - b) * 2 // beats since the burst
+		col := at(math.Floor(noise(b, k) * float64(len(pal))))
+		if t < 0.08 {
+			return [3]uint8{255, 255, 255}, 1
+		}
+		level := math.Exp(-(t - 0.08) * 1.8)
+		if t > 0.5 && noise(math.Floor(pos*16), k) < 0.45 {
+			level *= 0.25 // crackle
+		}
+		return col, level
+	case "candle":
+		// a soft, warm, never-still flicker
+		t := pos * 3
+		i0 := math.Floor(t)
+		u := t - i0
+		w := noise(i0, k)*(1-u) + noise(i0+1, k)*u
+		level := 0.65 + 0.35*w
+		if noise(math.Floor(pos*12), k) > 0.93 {
+			level *= 0.7 // a quick gutter
+		}
+		return mixRGB([3]uint8{255, 90, 0}, [3]uint8{255, 150, 30}, w), level
+	case "spooky":
+		// slow drift through the colors, with a dying-bulb flicker now
+		// and then
+		x := pos/6 + off*float64(len(pal))
+		col := mixRGB(at(math.Floor(x)), at(math.Floor(x)+1), x-math.Floor(x))
+		level := 0.55 + 0.45*math.Sin(2*math.Pi*pos/8)
+		if noise(math.Floor(pos/3), k) > 0.6 && math.Mod(pos, 3) < 0.6 && noise(math.Floor(pos*14), k) > 0.4 {
+			level = 0.03
+		}
+		return col, level
 	case "sparkle":
 		t := math.Floor(pos * 4)
 		if noise(t, k) > 0.8 {
