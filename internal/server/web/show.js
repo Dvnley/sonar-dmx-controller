@@ -527,6 +527,7 @@ document.addEventListener("keydown", e => {
   else if (k === "s") { if (!e.repeat) $("#sh-strobe").click(); }
   else if (k === "z") { if (!e.repeat) $("#sh-undo").click(); }
   else if (k === "d") { if (!e.repeat) $("#cl-drop").click(); }
+  else if (k === "p") { if (!e.repeat) $("#cl-cpump").click(); }
   else if (HIT_KEYS[k]) { if (!e.repeat) api("/api/hit", { on: true, color: HIT_KEYS[k] }); }
   else if (k === "f") { if (!e.repeat) { $("#sh-flash").classList.add("on"); api("/api/flash", { on: true }); } }
   else if (/^[1-9]$/.test(k)) { const ml = state ? mainLooks() : []; if (ml[+k - 1]) playLook(ml[+k - 1].id); }

@@ -662,3 +662,10 @@ body[data-tab="faders"] #status.bad, body[data-tab="faders"] #status.mid { displ
 .sh-taphit.synced { border-color: #ff3d7f; }
 .sh-taphit.synced small { color: #ff8fbf; }
 .sh-taphit.on { background: #fff; color: #000; }
+
+.cl-cpump { --hit: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 110px; border-radius: 20px;
+  background: linear-gradient(90deg, #ff2a6d, #ff8a00, #2a5bff, #b02aff); border: 0; color: #fff; text-shadow: 0 2px 8px #0008; touch-action: manipulation; }
+.cl-cpump b { font-size: 40px; letter-spacing: 5px; font-weight: 900; }
+.cl-cpump small { font-size: 14px; opacity: .9; }
+.cl-cpump.on { animation: cpump 2s linear infinite; background-size: 300% 100%; box-shadow: 0 0 40px rgba(255,61,127,.6); outline: 4px solid #fff; }
+@keyframes cpump { from { background-position: 0 0; } to { background-position: 300% 0; } }

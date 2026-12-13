@@ -22,6 +22,11 @@ const clubClock = { phase: 0, at: 0, bpm: 120, on: false, section: "", buildFrom
 
 function clubSend(body) { return api("/api/club", body); }
 
+$("#cl-cpump").onclick = () => {
+  const c = state && state.club;
+  if (c && c.on && c.mode === "colorpump") return clubSend({ on: false });
+  return clubSend({ on: true, mode: "colorpump", no_flash: true });
+};
 $("#cl-on").onclick = () => clubSend(state.club && state.club.on ? { on: false } : { on: true });
 $("#cl-build").onclick = () => clubSend({ on: true, action: "build" });
 $("#cl-drop").onclick = () => clubSend({ on: true, action: "drop" });
@@ -53,6 +58,11 @@ function renderClub() {
   if (!c) return;
   const el = $("#cl");
   el.classList.toggle("on", c.on);
+  const cp = c.on && c.mode === "colorpump";
+  $("#cl-cpump").classList.toggle("on", cp);
+  $("#cl-cpump b").textContent = cp ? `COLOR PUMP · ${Math.round(c.bpm)} BPM` : "COLOR PUMP";
+  $("#cl-cpumpsub").textContent = cp ? "Pumping. Hit TAP along with the music to set the speed · tap here to stop"
+    : "One tap: solid colors pumping on the beat, no flashing · key P";
   const btn = $("#cl-on");
   btn.classList.toggle("on", c.on);
   btn.querySelector("b").textContent = c.on ? "■ Stop beat show" : "Beat show";
@@ -104,13 +114,15 @@ function renderClub() {
   if (tab !== "show" || !state || !state.club) return;
   const k = clubClock;
   const beats = $$("#cl-beats i"), bars = $$("#cl-bars i");
-  if (!k.on) { beats.concat(bars).forEach(i => i.className = ""); $("#cl").style.setProperty("--hit", 0); return; }
+  if (!k.on) { beats.concat(bars).forEach(i => i.className = ""); $("#cl").style.setProperty("--hit", 0); $("#cl-cpump").style.filter = ""; return; }
   const ph = ((k.phase + (performance.now() - k.at) / 60000 * k.bpm) % 32 + 32) % 32;
   const bar = Math.floor(ph / 4), beat = Math.floor(ph % 4), frac = ph % 1;
   // the whole box kicks on every beat, hardest on the 1
   const hit = Math.max(0, 1 - frac * 3.5);
   const cl = $("#cl");
   cl.style.setProperty("--hit", (hit * (beat === 0 ? 1 : 0.6)).toFixed(3));
+  const cpb = $("#cl-cpump");
+  cpb.style.filter = cpb.classList.contains("on") ? `brightness(${(0.55 + 0.6 * hit).toFixed(2)})` : "";
   let lab = `Bar ${bar + 1} of 8`;
   if (k.section === "build") { const left = Math.max(0, Math.ceil(32 - ph)); lab = left <= 8 ? `Drop in ${left}…` : `Building · drop in ${Math.ceil(left / 4)} bars`; }
   else if (k.section === "drop") lab = bar === 0 ? "DROP!" : `Bar ${bar + 1} of 8 · the big part`;
