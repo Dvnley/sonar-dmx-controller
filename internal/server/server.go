@@ -519,6 +519,35 @@ func New(c *controller.Controller, opts Options) http.Handler {
 		}
 		reply(w, info)
 	})
+	// QR code for one of the remote addresses, with the PIN built in. Only
+	// this Mac may draw it, since it holds the PIN.
+	mux.HandleFunc("GET /api/remote/qr", func(w http.ResponseWriter, r *http.Request) {
+		if !isLocal(r) || opts.PIN == "" {
+			fail(w, http.StatusForbidden, "the QR code is only shown on the Mac")
+			return
+		}
+		urls := opts.URLs
+		if opts.LiveURLs != nil {
+			urls = opts.LiveURLs()
+		}
+		want := r.URL.Query().Get("url")
+		ok := false
+		for _, u := range urls {
+			ok = ok || u == want
+		}
+		if !ok {
+			fail(w, http.StatusNotFound, "that address is not one of this Mac's")
+			return
+		}
+		svg, err := qrSVG(remoteLink(want, opts.PIN))
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte(svg))
+	})
 	return guard(opts, mux)
 }
 

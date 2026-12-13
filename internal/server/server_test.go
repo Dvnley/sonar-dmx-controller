@@ -130,6 +130,26 @@ func TestRemotePIN(t *testing.T) {
 	if _, ok := info["pin"]; ok {
 		t.Error("PIN must not be sent to other devices")
 	}
+
+	// scanning the QR code: /?pin=... logs in and drops the PIN from the address
+	rec = get("/?pin=123456", "192.168.1.20:5000", "")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" ||
+		!strings.Contains(rec.Header().Get("Set-Cookie"), pinCookie+"=123456") {
+		t.Errorf("QR login: %d %q %q", rec.Code, rec.Header().Get("Location"), rec.Header().Get("Set-Cookie"))
+	}
+	if rec := get("/?pin=999999", "192.168.1.20:5000", ""); rec.Code != 401 || rec.Header().Get("Set-Cookie") != "" {
+		t.Errorf("wrong QR PIN: got %d", rec.Code)
+	}
+	if rec := get("/api/remote/qr?url=http://mac.local:8080", "127.0.0.1:5000", ""); rec.Code != 200 ||
+		rec.Header().Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(rec.Body.String(), "<svg") {
+		t.Errorf("QR on the Mac: %d %q", rec.Code, rec.Body.String()[:min(40, rec.Body.Len())])
+	}
+	if rec := get("/api/remote/qr?url=http://evil.example", "127.0.0.1:5000", ""); rec.Code != 404 {
+		t.Errorf("QR for an unknown address: got %d", rec.Code)
+	}
+	if rec := get("/api/remote/qr?url=http://mac.local:8080", "192.168.1.20:5000", "123456"); rec.Code != 403 {
+		t.Errorf("QR on another device: got %d, want 403", rec.Code)
+	}
 }
 
 func TestPerformEndpoints(t *testing.T) {
