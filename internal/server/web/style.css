@@ -624,7 +624,8 @@ body[data-tab="faders"] #status.bad, body[data-tab="faders"] #status.mid { displ
 .cl-mode b { font-size: 15px; }
 .cl-mode small { color: var(--dim); font-size: 11.5px; line-height: 1.35; }
 .cl-mode.on { border-color: #ff3d7f; background: rgba(255, 61, 127, .2); }
-.cl.on .cl-modes { grid-template-columns: repeat(6, 1fr); }
+.cl.on .cl-modes { grid-template-columns: repeat(5, 1fr); }
+.cl-nf { display: flex; gap: 8px; align-items: center; align-self: flex-start; }
 .cl.on .cl-mode { min-height: 0; padding: 10px; align-items: center; text-align: center; }
 .cl.on .cl-mode small { display: none; }
 .cl-acts { display: grid; grid-template-columns: 2fr 1.3fr 1fr 1fr; gap: 10px; }

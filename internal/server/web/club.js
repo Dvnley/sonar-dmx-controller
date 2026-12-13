@@ -4,6 +4,10 @@
 // the buttons.
 
 const CLUB_SAYS = {
+  hits: "The whole rig shows one color and gets a new one on every beat, hitting at full and dying away. No flashing.",
+  colorpump: "One color a bar, with the whole rig pumping from nearly dark to full on every kick. No flashing.",
+  swell: "One color swells up through the bar, then cuts to the next color on the 1. No flashing.",
+  snap: "Solid color at full brightness, snapping to a new color on every beat. No flashing.",
   pump: "The wash pumps on every kick, the spider breathes the other way, and the spots nod down on the beat.",
   four: "Wash hits on 1 and 3, spider on 2 and 4, and the spots jump to a new corner every beat.",
   pingpong: "The color bounces between the wash and the spider on every beat, and the spots swing across to meet it.",
@@ -26,6 +30,7 @@ $("#cl-one").onpointerdown = e => { e.preventDefault(); clubSend({ action: "one"
 $("#cl-tap").onpointerdown = e => { e.preventDefault(); fetch("/api/beat", { method: "POST", body: '{"source":"tap"}' }); $("#cl-tap").classList.add("on"); setTimeout(() => $("#cl-tap").classList.remove("on"), 120); };
 $("#cl-more").open = loadPref("clmore", false);
 $("#cl-more").ontoggle = () => savePref("clmore", $("#cl-more").open);
+$("#cl-nf").onchange = e => clubSend({ no_flash: e.target.checked });
 $("#cl-autob").onchange = e => clubSend({ auto_build: e.target.checked });
 $("#cl-pump").oninput = e => {
   clubPumpTouched = Date.now();
@@ -63,6 +68,11 @@ function renderClub() {
 
   if (Date.now() - clubPumpTouched > 3000) { $("#cl-pump").value = c.pump; $("#cl-pumpv").textContent = pumpWord(c.pump); }
   $("#cl-autob").checked = c.auto_build;
+  const oneCol = ["hits", "colorpump", "swell", "snap"].includes(c.mode);
+  $("#cl-nf").checked = c.no_flash;
+  $("#cl-nf").disabled = c.on && oneCol;
+  $("#cl-nfwrap").classList.toggle("hidden", !c.on);
+  $("#cl-nfwrap").title = oneCol ? "One-color routines never flash" : "";
   $$("#cl-bars-len button").forEach(b => b.classList.toggle("on", +b.dataset.v === c.build_bars));
   $$("#cl-feel button").forEach(b => b.classList.toggle("on", +b.dataset.v === c.feel));
   $("#cl-break").classList.toggle("on", c.on && c.section === "break");

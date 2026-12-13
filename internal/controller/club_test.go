@@ -181,3 +181,48 @@ func TestTapPulsesAStillLook(t *testing.T) {
 		t.Fatal("a still look should pulse with the taps")
 	}
 }
+
+func TestOneColorRoutinesNeverFlash(t *testing.T) {
+	for _, mode := range []string{"hits", "colorpump", "swell", "snap"} {
+		c, now := rigTest(t)
+		_ = c.SetClub(ClubSettings{Mode: mode})
+		if !c.State().Club.NoFlash {
+			t.Fatalf("%s should report no flashing", mode)
+		}
+		levels := map[int]bool{}
+		for i := 0; i < 1500; i++ { // 75 s at 120 BPM: groove, a build and a drop
+			*now = now.Add(50 * time.Millisecond)
+			f := c.Frames()[0]
+			wash, spider := f[16:19], f[34:37]
+			if f[37] != 0 || f[38] != 0 || f[39] != 0 || f[40] != 0 { // spider white, amber, UV, strobe
+				t.Fatalf("%s: spider extras on %v", mode, f[33:43])
+			}
+			if wash[0] > 200 && wash[1] > 200 && wash[2] > 200 {
+				t.Fatalf("%s: white on the wash %v", mode, wash)
+			}
+			// one color: the wash and spider show the same thing
+			for j := 0; j < 3; j++ {
+				if d := int(wash[j]) - int(spider[j]); d > 2 || d < -2 {
+					t.Fatalf("%s: wash %v spider %v", mode, wash, spider)
+				}
+			}
+			levels[washSum(f)/40] = true
+		}
+		if len(levels) < 4 {
+			t.Fatalf("%s should move a lot, levels seen %v", mode, levels)
+		}
+	}
+}
+
+func TestNoFlashSwitch(t *testing.T) {
+	c, now := rigTest(t)
+	nf := true
+	_ = c.SetClub(ClubSettings{Mode: "rave", NoFlash: &nf})
+	_ = c.SetClub(ClubSettings{Action: "drop"})
+	for i := 0; i < 400; i++ {
+		*now = now.Add(50 * time.Millisecond)
+		if f := c.Frames()[0]; f[37] != 0 {
+			t.Fatalf("white flash on the spider with no flashing on, frame %d", i)
+		}
+	}
+}

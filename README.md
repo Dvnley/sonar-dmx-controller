@@ -160,6 +160,13 @@ get their own part:
 - **Pump**: everything pumps with the kick drum, like moving the master up and
   down on the beat. The wash hits on the kick, the spider breathes the other
   way, the spots nod down on the beat.
+- **Color hits / Color pump / Color swell / Color snap**: the whole rig in one
+  color at a time, with no white flashes or strobe. Hits: a new color every
+  beat that hits and dies away. Pump: one color a bar, pumping deep on every
+  kick. Swell: the color swells through the bar and cuts to the next on the 1.
+  Snap: solid color at full, a new one every beat. Their build-ups change
+  color faster instead of going white, and the drop slams in a new color.
+  The **No white flashes or strobe** switch does the same for any routine.
 - **Four on the floor**: wash on 1 and 3, spider on 2 and 4, spots jump to a
   new corner every beat.
 - **Ping pong**: the color bounces between wash and spider, the spots swing

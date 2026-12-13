@@ -28,6 +28,10 @@ type ClubModeInfo struct {
 // ClubModes is the catalog, in the order the UI shows it.
 var ClubModes = []ClubModeInfo{
 	{"pump", "Pump", "Everything pumps with the kick drum, like the master going up and down on the beat"},
+	{"hits", "Color hits", "The whole rig in one color, a new color on every beat, hitting hard and dying away"},
+	{"colorpump", "Color pump", "One color a bar, the whole rig pumping deep on every kick"},
+	{"swell", "Color swell", "One color swells up through the bar and cuts to the next color on the 1"},
+	{"snap", "Color snap", "Solid color at full, snapping to a new one on every beat"},
 	{"four", "Four on the floor", "A hit on every beat: wash on 1 and 3, spider on 2 and 4, spots jump to a new spot"},
 	{"pingpong", "Ping pong", "The color bounces between wash and spider, the spots swing side to side with it"},
 	{"rave", "Rave", "Fast color jumps, spider strobes on the off-beat, spots spin a circle every bar"},
@@ -56,6 +60,7 @@ type club struct {
 	buildBars int  // 2, 4 or 8
 	feel      float64
 	pump      float64 // 0-100 extra pump on top of the routine
+	noFlash   bool    // no white flashes or strobing anywhere
 
 	pos    float64 // beats since the start, fractional
 	last   time.Time
@@ -81,6 +86,7 @@ type ClubState struct {
 	BuildBars int            `json:"build_bars"`
 	Feel      float64        `json:"feel"`
 	Pump      float64        `json:"pump"`
+	NoFlash   bool           `json:"no_flash"`
 	Section   string         `json:"section"`
 	Progress  float64        `json:"progress"`             // 0-1 through a build
 	Beat      int            `json:"beat"`                 // 0-3 in the bar
@@ -101,6 +107,7 @@ type ClubSettings struct {
 	BuildBars *int     `json:"build_bars"`
 	Feel      *float64 `json:"feel"`
 	Pump      *float64 `json:"pump"`
+	NoFlash   *bool    `json:"no_flash"`
 	Action    string   `json:"action"` // build, drop, break, one (tap on the 1)
 }
 
@@ -153,6 +160,9 @@ func (c *Controller) SetClub(s ClubSettings) error {
 	}
 	if s.Pump != nil {
 		k.pump = clampF(*s.Pump, 0, 100)
+	}
+	if s.NoFlash != nil {
+		k.noFlash = *s.NoFlash
 	}
 	c.clubAdvance(now)
 	switch s.Action {
@@ -401,16 +411,25 @@ func (k *club) frame() clubFrame {
 	}
 	t := beatTime{pos: k.pos, rel: rel, phrase: phrase, bar: bar, beat: beat, frac: frac, beatF: beatF}
 
+	nf := k.noFlash || oneColorMode(k.mode)
+	one := oneColorMode(k.mode)
 	var fr clubFrame
 	switch k.section {
 	case secBuild:
-		fr = buildFrame(t, col, clampF((k.pos-k.secStart)/math.Max(k.secLen, 1), 0, 1), k.secLen)
+		fr = buildFrame(t, col, clampF((k.pos-k.secStart)/math.Max(k.secLen, 1), 0, 1), k.secLen, nf, one)
 	case secBreak:
 		fr = breakFrame(t, col)
 	default:
 		hype := k.section == secDrop
-		fr = modeFrame(k.mode, t, col, hype)
-		if hype {
+		fr = modeFrame(k.mode, t, col, hype, nf)
+		if hype && nf {
+			if since := k.pos - k.secStart; since < 1 {
+				// the hit without a flash: a new color slams in at full
+				c := clubColor{rgb: col(t.phrase*3 + 2), level: 1}
+				fr.wash, fr.spider = c, c
+				fr.spots.level = 1
+			}
+		} else if hype {
 			since := k.pos - k.secStart
 			if since < 1 {
 				// the hit: everything white and open for a beat
@@ -421,7 +440,7 @@ func (k *club) frame() clubFrame {
 				fr.wash.level, fr.spider.level, fr.spots.level = 0, 0, 0 // strobe out of the hit
 			}
 			fr.spots.spin = 200
-		} else if inPhrase < 0.25 && rel >= 0 {
+		} else if inPhrase < 0.25 && rel >= 0 && !nf {
 			// a crash on the first beat of every phrase
 			fr.spider = clubColor{rgb: [3]uint8{255, 255, 255}, level: 1, white: 255}
 		}
@@ -456,19 +475,56 @@ func whiteMix(c [3]uint8, t float64) [3]uint8 {
 
 // modeFrame is the routine itself. hype is the busiest version, for the
 // phrase after a drop.
-func modeFrame(mode string, t beatTime, col func(float64) [3]uint8, hype bool) clubFrame {
+func modeFrame(mode string, t beatTime, col func(float64) [3]uint8, hype, nf bool) clubFrame {
 	var fr clubFrame
 	fr.spots.spin = -1
 	h := b2f(hype)
+	white := clubColor{rgb: [3]uint8{255, 255, 255}, level: 1, white: 255}
 	switch mode {
+	case "hits":
+		// one color for the whole rig, a new one every beat (every half
+		// beat after a drop), hitting at full and dying away
+		rate := 1 + h
+		step := math.Floor(t.rel * rate)
+		f := t.rel*rate - step
+		lv := 0.04 + 0.96*kick(f, 2.8)
+		c := clubColor{rgb: col(step), level: lv}
+		fr.wash, fr.spider = c, c
+		fr.spots = clubSpot{level: 0.3 + 0.7*kick(f, 3), x: math.Sin(math.Pi * t.rel / 4), y: 0.6 - 1.2*kick(t.frac, 4), amp: 0.35, spin: -1}
+	case "colorpump":
+		// one color a bar, pumping from nearly dark to full on every kick
+		rate := 1 + h
+		f := math.Mod(t.beatF*rate, 1)
+		lv := 0.03 + 0.97*math.Max(math.Exp(-f*3.2), math.Pow(f, 4))
+		c := clubColor{rgb: col(t.bar + t.phrase*8), level: lv}
+		fr.wash, fr.spider = c, c
+		fr.spots = clubSpot{level: 0.25 + 0.75*lv, x: -math.Cos(math.Pi * t.rel / 2), y: -0.2, amp: 0.4 + 0.1*h, spin: -1}
+	case "swell":
+		// the color swells up through the bar, then cuts to the next on the 1
+		span := 4 / (1 + h)
+		x := math.Mod(t.beatF, span) / span
+		n := math.Floor(t.rel / span)
+		lv := 0.02 + 0.98*math.Pow(x, 1.6)
+		c := clubColor{rgb: col(n), level: lv}
+		fr.wash, fr.spider = c, c
+		fr.spots = clubSpot{level: 0.2 + 0.8*x, x: math.Sin(math.Pi * n / 2), y: 0.8 - 1.6*x, amp: 0.4, spin: -1}
+	case "snap":
+		// solid color at full, snapping to a new one every beat
+		rate := 1 + h
+		step := math.Floor(t.rel * rate)
+		c := clubColor{rgb: col(step), level: 1}
+		fr.wash, fr.spider = c, c
+		corners := [4][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}
+		cn := corners[int(math.Mod(t.bar, 4))]
+		fr.spots = clubSpot{level: 0.7 + 0.3*kick(t.frac, 4), x: cn[0], y: cn[1], amp: 0.25, spin: -1}
 	case "pump":
 		rate := 1 + h // eighth notes after a drop
 		f := math.Mod(t.beatF*rate, 1)
 		fr.wash = clubColor{rgb: col(t.bar / 2), level: pumpCurve(f)}
 		// the spider breathes the other way, so the room never goes flat
 		fr.spider = clubColor{rgb: col(t.bar/2 + 1), level: 0.2 + 0.8*(1-kick(t.frac, 3))*b2f(t.frac > 0.05)}
-		if hype && t.frac > 0.5 && t.frac < 0.62 {
-			fr.spider = clubColor{rgb: [3]uint8{255, 255, 255}, level: 1, white: 255}
+		if hype && !nf && t.frac > 0.5 && t.frac < 0.62 {
+			fr.spider = white
 		}
 		fr.spots = clubSpot{level: 0.35 + 0.65*kick(f, 4), x: math.Sin(math.Pi * t.rel / 8), y: 0.7 - 1.2*kick(t.frac, 5),
 			amp: 0.35 + 0.2*h, spin: -1}
@@ -477,8 +533,8 @@ func modeFrame(mode string, t beatTime, col func(float64) [3]uint8, hype bool) c
 		fr.spider = clubColor{rgb: col(t.bar + 1), level: 0.1 + 0.9*kick(t.frac, 6)*b2f(int(t.beat)%2 == 1)}
 		if hype {
 			fr.wash.level = math.Max(fr.wash.level, 0.1+0.9*kick(t.frac, 6))
-			if t.frac > 0.5 && t.frac < 0.6 {
-				fr.spider = clubColor{rgb: [3]uint8{255, 255, 255}, level: 1, white: 255}
+			if !nf && t.frac > 0.5 && t.frac < 0.6 {
+				fr.spider = white
 			}
 		}
 		// the spots jump around four corners, one per beat
@@ -506,11 +562,13 @@ func modeFrame(mode string, t beatTime, col func(float64) [3]uint8, hype bool) c
 		j := math.Floor(t.rel * rate)
 		fr.wash = clubColor{rgb: col(j*3 + t.bar), level: 1}
 		fr.spider = clubColor{rgb: col(t.bar + 1), level: 0.35}
-		if t.frac >= 0.5 && t.frac < 0.62 || hype && t.frac < 0.08 {
-			fr.spider = clubColor{rgb: [3]uint8{255, 255, 255}, level: 1, white: 255}
+		if nf {
+			fr.spider.level = 0.2 + 0.8*kick(math.Mod(t.frac+0.5, 1), 4) // a color push on the off-beat instead
+		} else if t.frac >= 0.5 && t.frac < 0.62 || hype && t.frac < 0.08 {
+			fr.spider = white
 		}
 		// a sixteenth-note roll on the last beat of every fourth bar
-		if int(t.bar)%4 == 3 && t.beat == 3 {
+		if int(t.bar)%4 == 3 && t.beat == 3 && !nf {
 			on := math.Mod(t.frac*4, 1) < 0.5
 			fr.wash.level, fr.spider.level = b2f(on), b2f(on)
 			fr.spider.rgb, fr.spider.white = [3]uint8{255, 255, 255}, 255
@@ -562,7 +620,7 @@ func smooth(t float64) float64 { t = clampF(t, 0, 1); return t * t * (3 - 2*t) }
 // from quarter notes to eighths to sixteenths, the lights get brighter and
 // whiter and the spots rise and spin faster, then a moment of dark right
 // before the drop.
-func buildFrame(t beatTime, col func(float64) [3]uint8, p, length float64) clubFrame {
+func buildFrame(t beatTime, col func(float64) [3]uint8, p, length float64, nf, one bool) clubFrame {
 	var fr clubFrame
 	rate := 1.0
 	switch {
@@ -583,6 +641,16 @@ func buildFrame(t beatTime, col func(float64) [3]uint8, p, length float64) clubF
 	c2 := whiteMix(col(t.bar+1), p*p*0.8)
 	fr.wash = clubColor{rgb: c, level: hit}
 	fr.spider = clubColor{rgb: c2, level: hit, white: uint8(200 * p * p)}
+	if nf {
+		// no whitening: the colors change faster as it builds instead
+		c = col(math.Floor(t.rel * rate / 2))
+		c2 = c
+		if !one {
+			c2 = col(math.Floor(t.rel*rate/2) + 1)
+		}
+		fr.wash = clubColor{rgb: c, level: hit}
+		fr.spider = clubColor{rgb: c2, level: hit}
+	}
 	a := 2 * math.Pi * t.rel / 4 * (1 + 3*p) // the circle speeds up
 	fr.spots = clubSpot{level: hit, x: math.Cos(a) * (1 - 0.6*p), y: math.Sin(a)*(1-0.6*p) - p, amp: 0.4, spin: -1}
 	// the gap: dark for the last half beat
@@ -617,6 +685,7 @@ func (c *Controller) clubState() ClubState {
 	}
 	s.On, s.Mode, s.Colors, s.AutoBuild, s.BuildBars, s.Feel, s.Pump, s.Section =
 		true, k.mode, k.colors, k.autoBuild, k.buildBars, k.feel, k.pump, k.section
+	s.NoFlash = k.noFlash || oneColorMode(k.mode)
 	s.BPM = math.Round(c.clubBPM(now) * k.feel)
 	s.Locked = c.beatLive(now)
 	rel := k.pos - k.origin
@@ -629,4 +698,14 @@ func (c *Controller) clubState() ClubState {
 		s.BuildFrom = math.Max(0, beatsPerPhrase-k.secLen)
 	}
 	return s
+}
+
+// oneColorMode is true for the routines that keep the whole rig in one
+// color with no white flashes or strobing.
+func oneColorMode(mode string) bool {
+	switch mode {
+	case "hits", "colorpump", "swell", "snap":
+		return true
+	}
+	return false
 }
