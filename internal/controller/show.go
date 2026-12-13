@@ -239,6 +239,9 @@ func (c *Controller) SetShowSpeed(speed float64, music bool) {
 	now := c.now()
 	speed = clampF(speed, 0, 100)
 	c.showSpeed, c.showMusic, c.showSpeedSet = speed, music, true
+	if !music && c.cycle == nil {
+		c.pulse = 0 // the pulse TAP gave a still look
+	}
 	for _, r := range c.runs {
 		r.rebase(now)
 		r.Speed, r.Music = speed, music

@@ -267,6 +267,7 @@ func (c *Controller) playMood(mp *Mood, id string, fadeSec float64) {
 	c.flashUntil, c.strobeHz, c.blackout = time.Time{}, 0, false
 	c.runs, c.rainbowSec, c.moves = nil, 0, nil
 	c.cycle, c.pulse, c.playingID, c.dark = nil, 0, id, false
+	c.club = nil
 	if mp == nil {
 		// fade to dark, then hold a blackout (the Blackout button undoes it)
 		c.dark = true

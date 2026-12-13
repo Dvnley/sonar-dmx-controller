@@ -105,10 +105,14 @@ $("#sh-speed").oninput = e => {
 };
 $("#sh-music").onchange = () => {
   speedTouched = Date.now();
-  $("#sh-tap").classList.toggle("hidden", !$("#sh-music").checked);
   api("/api/show/speed", runOpts());
 };
-$("#sh-tap").onpointerdown = e => { e.preventDefault(); fetch("/api/beat", { method: "POST", body: '{"source":"tap"}' }); };
+$("#sh-tap").onpointerdown = e => {
+  e.preventDefault();
+  const b = $("#sh-tap");
+  b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 110);
+  fetch("/api/beat", { method: "POST", body: '{"source":"tap"}' }).then(() => api("/api/state")).catch(() => {});
+};
 let strobeHz = loadPref("strobehz", 8);
 $("#sh-strobe").onclick = () => api("/api/strobe", { hz: state.perform.strobe_hz ? 0 : strobeHz });
 $$("#sh-strobespeed button").forEach(b => b.onclick = () => {
@@ -162,6 +166,7 @@ $("#sh-stopall").onclick = async () => {
   await api("/api/program/stop", { fixtures: "all" });
   await api("/api/movement/stop", { fixtures: "all" });
   await api("/api/strobe", { hz: 0 });
+  if (state.club && state.club.on) await api("/api/club", { on: false });
 };
 
 (function flash() {
@@ -403,15 +408,17 @@ function renderAuto() {
   }
   if (Date.now() - autoSensTouched > 3000) { $("#sh-autosens").value = a.sensitivity; $("#sh-autosensv").textContent = sensWord(a.sensitivity); }
   $(".sh-sens").classList.toggle("hidden", !micOK);
-  if (!a.on && !waveformOn() && autoMic) { autoMic.stop(); autoMic = null; }
+  if (!a.on && !micWanted() && autoMic) { autoMic.stop(); autoMic = null; }
   renderWaveNote();
 }
 
 // ---------- Waveform colors ----------
 // The effect needs the mic; Safari only opens it after a tap or click.
 function waveformOn() { return !!(state && state.perform && (state.perform.runs || []).some(r => r.program === "waveform")); }
+// the beat show also listens, for its drops and breaks
+function micWanted() { return waveformOn() || !!(state && state.club && state.club.on); }
 async function waveMicStart() {
-  if (!micOK || autoMic || !waveformOn()) return;
+  if (!micOK || autoMic || !micWanted()) return;
   try { autoMic = await autoMicStart(); } catch (e) { showError("Could not open the mic: " + e.message + ". In Safari, allow the microphone for this page (Safari › Settings for This Website)."); }
 }
 document.addEventListener("click", () => setTimeout(waveMicStart, 300), true);
@@ -519,6 +526,8 @@ document.addEventListener("keydown", e => {
   else if (k === "b") { if (!e.repeat) $("#sh-blackout").click(); }
   else if (k === "s") { if (!e.repeat) $("#sh-strobe").click(); }
   else if (k === "z") { if (!e.repeat) $("#sh-undo").click(); }
+  else if (k === "d") { if (!e.repeat) $("#cl-drop").click(); }
+  else if (k === "p") { if (!e.repeat) $("#cl-cpump").click(); }
   else if (HIT_KEYS[k]) { if (!e.repeat) api("/api/hit", { on: true, color: HIT_KEYS[k] }); }
   else if (k === "f") { if (!e.repeat) { $("#sh-flash").classList.add("on"); api("/api/flash", { on: true }); } }
   else if (/^[1-9]$/.test(k)) { const ml = state ? mainLooks() : []; if (ml[+k - 1]) playLook(ml[+k - 1].id); }
@@ -598,10 +607,12 @@ function renderShow() {
     $("#sh-speed").value = sh.speed;
     $("#sh-music").checked = sh.music;
     $("#sh-speedword").textContent = speedWord(sh.speed);
-    $("#sh-tap").classList.toggle("hidden", !sh.music);
   }
   const bpm = $("#sh-bpm");
   bpm.textContent = p.beat.link ? "" : sh.music ? (p.beat.live ? `${Math.round(p.beat.bpm)} BPM` : "waiting for a beat") : "";
+  const tapping = p.beat.live && p.beat.source === "tap" && p.beat.bpm;
+  $("#sh-tapsub").textContent = p.beat.link ? `Serato ${Math.round(p.beat.bpm)} BPM` : tapping ? `synced · ${Math.round(p.beat.bpm)} BPM` : "sync to the beat";
+  $("#sh-tap").classList.toggle("synced", !!(tapping || p.beat.link));
   renderLink(p.beat, sh);
   const bo = $("#sh-blackout");
   bo.classList.toggle("on", state.blackout);

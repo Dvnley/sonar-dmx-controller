@@ -107,6 +107,16 @@ func (b *BeatClock) linkLive(now time.Time) bool {
 	return !b.linkSeen.IsZero() && now.Sub(b.linkSeen) < 4*time.Second
 }
 
+// live is true while the beat clock has a beat to follow. A tapped tempo
+// holds until something else sets the beat, so a DJ can tap once and leave
+// it; the mic and Serato have to keep coming.
+func (b *BeatClock) live(now time.Time) bool {
+	if b.period <= 0 || b.last.IsZero() {
+		return false
+	}
+	return b.Source == "tap" && len(b.taps) >= 2 || now.Sub(b.last) < 4*time.Second
+}
+
 // BeatState is the music part of GET /api/state.
 type BeatState struct {
 	BPM    float64 `json:"bpm"`
@@ -145,7 +155,14 @@ func (b *BeatClock) beat(now time.Time, source string) {
 			}
 		}
 	}
-	b.count = math.Floor(b.position(now)) + 1
+	if b.period > 0 && !b.last.IsZero() && now.Sub(b.last) < 2*b.period {
+		// a beat lands on the nearest whole count, so one that arrives a
+		// hair late (network jitter) doesn't skip a step
+		b.count = math.Max(math.Round(b.position(now)), b.count+0.5)
+		b.count = math.Round(b.count)
+	} else {
+		b.count = math.Floor(b.position(now)) + 1
+	}
 	b.last = now
 	b.Source = source
 }
@@ -159,7 +176,7 @@ func (b *BeatClock) position(now time.Time) float64 {
 }
 
 func (b *BeatClock) state(now time.Time) BeatState {
-	s := BeatState{Source: b.Source, Live: !b.last.IsZero() && now.Sub(b.last) < 4*time.Second, Link: b.linkLive(now)}
+	s := BeatState{Source: b.Source, Live: b.live(now), Link: b.linkLive(now)}
 	if s.Link {
 		s.Peers = b.linkPeers
 	}
@@ -176,10 +193,59 @@ func (c *Controller) Beat(source string) {
 	if source != "tap" {
 		source = "mic"
 	}
-	if c.beats.linkLive(c.now()) {
+	now := c.now()
+	if c.beats.linkLive(now) {
 		return // Serato's tempo wins
 	}
-	c.beats.beat(c.now(), source)
+	b := &c.beats
+	fresh := source == "tap" && (len(b.taps) == 0 || now.Sub(b.taps[len(b.taps)-1]) > 2*time.Second)
+	b.beat(now, source)
+	if source != "tap" {
+		return
+	}
+	if fresh {
+		// the first tap is the 1: it starts a bar and a phrase, so whatever
+		// is playing lines up with the music from here
+		b.count = math.Ceil(b.count/beatsPerPhrase) * beatsPerPhrase
+		if c.club != nil {
+			c.clubAdvance(now)
+			c.club.origin = math.Round(c.club.pos)
+		}
+		return
+	}
+	if len(b.taps) >= 2 {
+		c.syncToBeat(now)
+	}
+}
+
+// syncToBeat makes whatever is playing follow the beat clock: tapping TAP
+// after picking a look locks that look to the taps. Effects and movement
+// switch to following the beat, a moving mood steps on the beat, and a
+// still look gets a soft pulse so you can see it is in time. Called with
+// mu held.
+func (c *Controller) syncToBeat(now time.Time) {
+	if !c.showMusic {
+		speed := 50.0
+		if c.showSpeedSet {
+			speed = c.showSpeed
+		}
+		c.showSpeed, c.showMusic, c.showSpeedSet = speed, true, true
+	}
+	for _, r := range c.runs {
+		if !r.Music {
+			r.rebase(now)
+			r.Music = true
+		}
+	}
+	for _, r := range c.moves {
+		r.Music = true
+	}
+	if c.cycle != nil {
+		c.cycle.motion.Beat = true
+	}
+	if c.club == nil && c.cycle == nil && len(c.runs) == 0 && c.pulse == 0 {
+		c.pulse = 35
+	}
 }
 
 // LinkTempo takes the tempo of an Ableton Link session (Serato DJ Pro with

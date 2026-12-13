@@ -674,7 +674,7 @@ async function refreshDiag() {
 // ---------- boot ----------
 async function refreshState() {
   try { await api("/api/state"); } catch (_) { /* banner shown */ }
-  setTimeout(refreshState, state && (state.sweep || state.test_running || (view === "stage" && state.perform.runs.length)) ? 250 : 1000);
+  setTimeout(refreshState, state && (state.sweep || state.test_running || (view === "stage" && state.perform.runs.length) || (state.club && state.club.on && tab === "show")) ? 250 : 1000);
 }
 
 (async function boot() {

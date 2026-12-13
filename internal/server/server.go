@@ -318,6 +318,12 @@ func New(c *controller.Controller, opts Options) http.Handler {
 			result(w, c, nil)
 		}
 	})
+	mux.HandleFunc("POST /api/club", func(w http.ResponseWriter, r *http.Request) {
+		var body controller.ClubSettings
+		if decode(w, r, &body) {
+			result(w, c, c.SetClub(body))
+		}
+	})
 	mux.HandleFunc("POST /api/auto/level", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Level float64 `json:"level"`
