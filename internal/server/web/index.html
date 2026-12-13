@@ -67,28 +67,38 @@
   <div class="cl" id="cl">
     <div class="cl-top">
       <button id="cl-on" class="cl-onbtn"><b>Beat show</b><small id="cl-onsub">Club routines on the beat, with build-ups and drops</small></button>
-      <div class="cl-clock">
-        <div class="cl-beats" id="cl-beats"><i></i><i></i><i></i><i></i></div>
-        <div class="cl-bars" id="cl-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="cl-now"><b id="cl-section">Off</b><span id="cl-bpm"></span></div>
-      </div>
     </div>
-    <div class="cl-modes" id="cl-modes"></div>
+    <div class="cl-stage">
+      <div class="cl-bpmbox">
+        <div class="cl-bpmnum"><b id="cl-bpmn">120</b><span>BPM</span></div>
+        <div class="cl-src" id="cl-src"></div>
+        <div class="cl-now"><b id="cl-section">Off</b></div>
+      </div>
+      <div class="cl-clock">
+        <div class="cl-beats" id="cl-beats"><i>1</i><i>2</i><i>3</i><i>4</i></div>
+        <div class="cl-bars" id="cl-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="cl-barlabel" id="cl-barlabel"></div>
+      </div>
+      <button id="cl-tap" class="cl-tapbig"><b>TAP</b><small>first tap is the 1</small></button>
+    </div>
     <div class="cl-acts">
-      <button id="cl-build" class="cl-act cl-buildbtn">Build up<small>then drop</small></button>
       <button id="cl-drop" class="cl-act cl-dropbtn">DROP<small>key D</small></button>
+      <button id="cl-build" class="cl-act cl-buildbtn">Build up<small>then drop</small></button>
       <button id="cl-break" class="cl-act">Break<small>calm part</small></button>
       <button id="cl-one" class="cl-act">Tap on the 1<small>keeps the tempo</small></button>
-      <button id="cl-tap" class="cl-act">TAP<small>first tap is the 1</small></button>
     </div>
-    <div class="cl-opts">
-      <label class="sh-dial cl-pump"><span>Pump</span><input id="cl-pump" type="range" min="0" max="100"><b id="cl-pumpv"></b></label>
-      <div class="cl-opt"><span class="sh-qhead">Build length</span><div class="sh-seg" id="cl-bars-len"><button data-v="2">2 bars</button><button data-v="4">4 bars</button><button data-v="8">8 bars</button></div></div>
-      <div class="cl-opt"><span class="sh-qhead">Feel</span><div class="sh-seg" id="cl-feel"><button data-v="0.5">Half time</button><button data-v="1">Normal</button><button data-v="2">Double</button></div></div>
-      <label class="sh-small cl-autob"><input type="checkbox" id="cl-autob"> Build up and drop by itself</label>
-    </div>
-    <div class="cl-cols" id="cl-cols"></div>
+    <div class="cl-modes" id="cl-modes"></div>
     <p class="cl-note" id="cl-note"></p>
+    <details class="cl-more" id="cl-more">
+      <summary>More settings: pump, build length, half time, colors</summary>
+      <div class="cl-opts">
+        <label class="sh-dial cl-pump"><span>Pump</span><input id="cl-pump" type="range" min="0" max="100"><b id="cl-pumpv"></b></label>
+        <div class="cl-opt"><span class="sh-qhead">Build length</span><div class="sh-seg" id="cl-bars-len"><button data-v="2">2 bars</button><button data-v="4">4 bars</button><button data-v="8">8 bars</button></div></div>
+        <div class="cl-opt"><span class="sh-qhead">Feel</span><div class="sh-seg" id="cl-feel"><button data-v="0.5">Half time</button><button data-v="1">Normal</button><button data-v="2">Double</button></div></div>
+        <label class="sh-small cl-autob"><input type="checkbox" id="cl-autob"> Build up and drop by itself</label>
+      </div>
+      <div class="cl-cols" id="cl-cols"></div>
+    </details>
   </div>
 
   <div class="sh-bar">

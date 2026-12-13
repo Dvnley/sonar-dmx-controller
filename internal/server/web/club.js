@@ -24,6 +24,8 @@ $("#cl-drop").onclick = () => clubSend({ on: true, action: "drop" });
 $("#cl-break").onclick = () => clubSend({ on: true, action: "break" });
 $("#cl-one").onpointerdown = e => { e.preventDefault(); clubSend({ action: "one" }); };
 $("#cl-tap").onpointerdown = e => { e.preventDefault(); fetch("/api/beat", { method: "POST", body: '{"source":"tap"}' }); $("#cl-tap").classList.add("on"); setTimeout(() => $("#cl-tap").classList.remove("on"), 120); };
+$("#cl-more").open = loadPref("clmore", false);
+$("#cl-more").ontoggle = () => savePref("clmore", $("#cl-more").open);
 $("#cl-autob").onchange = e => clubSend({ auto_build: e.target.checked });
 $("#cl-pump").oninput = e => {
   clubPumpTouched = Date.now();
@@ -48,7 +50,7 @@ function renderClub() {
   el.classList.toggle("on", c.on);
   const btn = $("#cl-on");
   btn.classList.toggle("on", c.on);
-  btn.querySelector("b").textContent = c.on ? "Beat show is on" : "Beat show";
+  btn.querySelector("b").textContent = c.on ? "■ Stop beat show" : "Beat show";
   $("#cl-onsub").textContent = c.on ? "Tap to stop" : "Club routines on the beat, with build-ups and drops";
   Object.assign(clubClock, { phase: c.phase, at: performance.now(), bpm: c.bpm || 120, on: c.on, section: c.section, buildFrom: c.build_from || 0, progress: c.progress });
 
@@ -56,7 +58,8 @@ function renderClub() {
   const sec = $("#cl-section");
   sec.textContent = c.on ? words[c.section] || "" : "Off";
   sec.className = "cl-sec-" + (c.on ? c.section : "off");
-  $("#cl-bpm").textContent = c.on ? `${Math.round(c.bpm)} BPM · ${clubSource(c)}` : `${Math.round(c.bpm)} BPM`;
+  $("#cl-bpmn").textContent = Math.round(c.bpm);
+  $("#cl-src").textContent = c.on ? clubSource(c) : "";
 
   if (Date.now() - clubPumpTouched > 3000) { $("#cl-pump").value = c.pump; $("#cl-pumpv").textContent = pumpWord(c.pump); }
   $("#cl-autob").checked = c.auto_build;
@@ -69,7 +72,7 @@ function renderClub() {
   if (sig !== clubSig) {
     clubSig = sig;
     $("#cl-modes").innerHTML = c.modes.map(m =>
-      `<button class="cl-mode${c.on && c.mode === m.id ? " on" : ""}" data-m="${m.id}"><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></button>`).join("");
+      `<button class="cl-mode${c.on && c.mode === m.id ? " on" : ""}" data-m="${m.id}" title="${esc(m.desc)}"><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></button>`).join("");
     $$("#cl-modes button").forEach(b => b.onclick = () => clubSend({ on: true, mode: b.dataset.m }));
     $("#cl-cols").innerHTML = `<span class="sh-qhead">Colors</span>` + CLUB_COLORS.map(([i, name, tip]) => {
       const pal = i >= 0 && showPalettes[i] ? showPalettes[i].colors : null;
@@ -91,9 +94,19 @@ function renderClub() {
   if (tab !== "show" || !state || !state.club) return;
   const k = clubClock;
   const beats = $$("#cl-beats i"), bars = $$("#cl-bars i");
-  if (!k.on) { beats.concat(bars).forEach(i => i.className = ""); return; }
+  if (!k.on) { beats.concat(bars).forEach(i => i.className = ""); $("#cl").style.setProperty("--hit", 0); return; }
   const ph = ((k.phase + (performance.now() - k.at) / 60000 * k.bpm) % 32 + 32) % 32;
   const bar = Math.floor(ph / 4), beat = Math.floor(ph % 4), frac = ph % 1;
+  // the whole box kicks on every beat, hardest on the 1
+  const hit = Math.max(0, 1 - frac * 3.5);
+  const cl = $("#cl");
+  cl.style.setProperty("--hit", (hit * (beat === 0 ? 1 : 0.6)).toFixed(3));
+  let lab = `Bar ${bar + 1} of 8`;
+  if (k.section === "build") { const left = Math.max(0, Math.ceil(32 - ph)); lab = left <= 8 ? `Drop in ${left}…` : `Building · drop in ${Math.ceil(left / 4)} bars`; }
+  else if (k.section === "drop") lab = bar === 0 ? "DROP!" : `Bar ${bar + 1} of 8 · the big part`;
+  else if (k.section === "break") lab = "Break · tap Build up or DROP to bring it back";
+  const bl = $("#cl-barlabel");
+  if (bl.textContent !== lab) bl.textContent = lab;
   beats.forEach((i, n) => i.className = n === beat ? (frac < 0.3 ? "hit" : "now") : n < beat ? "done" : "");
   bars.forEach((i, n) => {
     let cls = n === bar ? "now" : n < bar ? "done" : "";
