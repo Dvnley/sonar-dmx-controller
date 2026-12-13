@@ -226,3 +226,26 @@ func TestNoFlashSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestColorPumpButtonStaysSteady(t *testing.T) {
+	c, now := rigTest(t)
+	off := false
+	_ = c.SetClub(ClubSettings{Mode: "colorpump", NoFlash: on(true), AutoBuild: &off})
+	colors := map[[3]byte]bool{}
+	for i := 0; i < 1600; i++ { // 80 s
+		*now = now.Add(50 * time.Millisecond)
+		if i%10 == 0 {
+			c.AutoLevel(0.2 + 0.18*float64(i%40/20)) // the mic swinging loud and quiet
+		}
+		f := c.Frames()[0]
+		if s := c.State().Club.Section; s != secGroove {
+			t.Fatalf("color pump should not build, drop or break by itself: %q at %d", s, i)
+		}
+		if i%10 == 0 { // on every beat at 120 BPM
+			colors[[3]byte{f[16], f[17], f[18]}] = true
+		}
+	}
+	if len(colors) < 3 {
+		t.Fatalf("a new color every beat, saw %d", len(colors))
+	}
+}

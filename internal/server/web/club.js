@@ -5,7 +5,7 @@
 
 const CLUB_SAYS = {
   hits: "The whole rig shows one color and gets a new one on every beat, hitting at full and dying away. No flashing.",
-  colorpump: "One color a bar, with the whole rig pumping from nearly dark to full on every kick. No flashing.",
+  colorpump: "Like the build-up, but steady: a new color slams in on every beat and dies away. No flashing.",
   swell: "One color swells up through the bar, then cuts to the next color on the 1. No flashing.",
   snap: "Solid color at full brightness, snapping to a new color on every beat. No flashing.",
   pump: "The wash pumps on every kick, the spider breathes the other way, and the spots nod down on the beat.",
@@ -25,7 +25,7 @@ function clubSend(body) { return api("/api/club", body); }
 $("#cl-cpump").onclick = () => {
   const c = state && state.club;
   if (c && c.on && c.mode === "colorpump") return clubSend({ on: false });
-  return clubSend({ on: true, mode: "colorpump", no_flash: true });
+  return clubSend({ on: true, mode: "colorpump", no_flash: true, auto_build: false });
 };
 $("#cl-on").onclick = () => clubSend(state.club && state.club.on ? { on: false } : { on: true });
 $("#cl-build").onclick = () => clubSend({ on: true, action: "build" });

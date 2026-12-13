@@ -29,7 +29,7 @@ type ClubModeInfo struct {
 var ClubModes = []ClubModeInfo{
 	{"pump", "Pump", "Everything pumps with the kick drum, like the master going up and down on the beat"},
 	{"hits", "Color hits", "The whole rig in one color, a new color on every beat, hitting hard and dying away"},
-	{"colorpump", "Color pump", "One color a bar, the whole rig pumping deep on every kick"},
+	{"colorpump", "Color pump", "Like the build-up, held steady: a new color slams in on every beat and dies away"},
 	{"swell", "Color swell", "One color swells up through the bar and cuts to the next color on the 1"},
 	{"snap", "Color snap", "Solid color at full, snapping to a new one on every beat"},
 	{"four", "Four on the floor", "A hit on every beat: wash on 1 and 3, spider on 2 and 4, spots jump to a new spot"},
@@ -292,8 +292,8 @@ func (c *Controller) clubTick(now time.Time) {
 
 	// the mic: a sudden jump in loudness is a drop, a loud part going
 	// quiet is a break (and the music coming back drops again)
-	if !c.autoListening(now) {
-		return
+	if !k.autoBuild || !c.autoListening(now) {
+		return // with "build up and drop by itself" off, nothing interrupts
 	}
 	a := &c.auto
 	db := func(v float64) float64 { return 20 * math.Log10(math.Max(v, 1e-6)) }
@@ -503,13 +503,17 @@ func modeFrame(mode string, t beatTime, col func(float64) [3]uint8, hype, nf boo
 		fr.wash, fr.spider = c, c
 		fr.spots = clubSpot{level: 0.3 + 0.7*kick(f, 3), x: math.Sin(math.Pi * t.rel / 4), y: 0.6 - 1.2*kick(t.frac, 4), amp: 0.35, spin: -1}
 	case "colorpump":
-		// one color a bar, pumping from nearly dark to full on every kick
+		// the build-up's pump, held steady: a new color slams in on every
+		// beat (every half beat after a drop) and dies away to almost dark,
+		// with the spots circling
 		rate := 1 + h
-		f := math.Mod(t.beatF*rate, 1)
-		lv := hardPump(f)
-		c := clubColor{rgb: col(t.bar + t.phrase*8), level: lv}
+		step := math.Floor(t.rel * rate)
+		f := t.rel*rate - step
+		lv := 0.06 + 0.94*kick(f, 5)
+		c := clubColor{rgb: col(step), level: lv}
 		fr.wash, fr.spider = c, c
-		fr.spots = clubSpot{level: lv, x: -math.Cos(math.Pi * t.rel / 2), y: -0.2, amp: 0.4 + 0.1*h, spin: -1}
+		a := 2 * math.Pi * t.rel / 4
+		fr.spots = clubSpot{level: lv, x: math.Cos(a), y: math.Sin(a), amp: 0.4, spin: -1}
 	case "swell":
 		// the color swells up through the bar, then cuts to the next on the 1
 		span := 4 / (1 + h)
