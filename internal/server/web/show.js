@@ -1039,7 +1039,7 @@ function renderPhone(panel) {
   else if (!r.enabled) body = `
     <ol class="ph-steps">
       <li>Quit the app (close its Terminal window).</li>
-      <li>Start it with <b>START-WITH-PHONE.command</b> in the same folder instead.</li>
+      <li>Start it again with <b>START-APPLE-SILICON.command</b> (or <b>START-INTEL</b>) from the newest app folder. Every START file now lets phones join.</li>
       <li>Come back here: the address and PIN for your phone will show up.</li>
     </ol>`;
   else {

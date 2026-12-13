@@ -44,9 +44,9 @@ Command-line flags: `-addr 127.0.0.1:8080`, `-config <path>`, `-no-browser`,
 
 The Mac still sends the Art-Net; the phone or iPad is a touch remote for it.
 
-1. Start the app with `START-WITH-PHONE.command` (or `START-WITH-IPAD.command`)
-   instead of the other START script. The Mac and the phone must be on the
-   same Wi-Fi, or the Mac can join the phone's Personal Hotspot.
+1. Start the app as usual (any START file: they all let phones join). The
+   Mac and the phone must be on the same Wi-Fi, or the Mac can join the
+   phone's Personal Hotspot.
 2. On the Mac, tap **Use your phone** on the Show tab. It shows a **QR code**.
 3. Point the phone's Camera at the QR code and tap the link that pops up.
    The PIN is in the code, so it signs in by itself. Then tap Share,
