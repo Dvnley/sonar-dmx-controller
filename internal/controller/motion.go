@@ -149,7 +149,7 @@ func (c *Controller) applyCycle(fixtures []fixture.Fixture, now time.Time) {
 }
 
 func (c *Controller) beatLive(now time.Time) bool {
-	return c.beats.period > 0 && !c.beats.last.IsZero() && now.Sub(c.beats.last) < 4*time.Second
+	return c.beats.live(now)
 }
 
 // applyPulse dips the level between beats while music is coming in.
@@ -300,6 +300,7 @@ func (c *Controller) refreshCycle(m Mood) {
 // Called with mu held.
 func (c *Controller) stopMotion() {
 	c.cycle, c.pulse, c.xfade, c.playingID, c.dark = nil, 0, nil, "", false
+	c.club = nil
 }
 
 // pointColors previews each point by its first lit color fixture.

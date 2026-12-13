@@ -151,6 +151,45 @@ these looks, because the wheel's colors aren't mapped yet.
 The **Water** effect ripples blue and white through the lights, with the
 white crests on the spider's own white channel.
 
+## Beat show (club routines, Pump, build-ups and drops)
+
+The **Beat show** box on the Show tab runs the whole rig on the beat like a club
+light show. Pick a routine and the spots, the Chauvet wash and the spider each
+get their own part:
+
+- **Pump**: everything pumps with the kick drum, like moving the master up and
+  down on the beat. The wash hits on the kick, the spider breathes the other
+  way, the spots nod down on the beat.
+- **Four on the floor**: wash on 1 and 3, spider on 2 and 4, spots jump to a
+  new corner every beat.
+- **Ping pong**: the color bounces between wash and spider, the spots swing
+  across to meet it.
+- **Rave**: fast color jumps, spider strobes on the off-beat, spots spin a
+  circle every bar, a drum roll every 4 bars.
+- **Call & answer**: wash, then spider, then spots each get a bar, then
+  everyone together.
+- **Slow groove**: smooth color fades each bar with a soft bump.
+
+The show counts bars (4 beats) and phrases (8 bars), shown by the dots and
+bars at the top. Every few phrases it **builds up** by itself (hits double
+from quarter notes to eighths to sixteenths, the lights get brighter and
+whiter, the spots rise and spin faster, a split second of dark) and then
+**drops** (a white hit, a strobe burst and the busiest version of the routine
+for 8 bars). Buttons do the same by hand: **Build up** (2, 4 or 8 bars, then
+drops), **DROP** (key D), **Break** (calm part), **Tap on the 1** (lines up
+the bars). **Pump** adds extra pump to any routine; **Feel** runs it at half
+or double time. With the Mac's mic open, a big jump in the music drops and a
+quiet part goes to a break.
+
+Tempo comes from Serato (Link), the Mac's mic or TAP. With none, the Speed
+slider sets it (60-180 BPM, 120 in the middle).
+
+**TAP to sync a look.** Pick any look, then tap TAP (next to Strobe) along
+with the music. The first tap is the 1. From the second tap the look follows
+your tempo: its effects and movement switch to following the beat, and a
+still look gets a soft pulse. A tapped tempo keeps going after you stop
+tapping; tap again (after a 2-second pause) to start over on a new 1.
+
 ## Serato tempo (Ableton Link)
 
 The app listens for Ableton Link, which Serato DJ Pro can share: click the LINK
@@ -311,6 +350,7 @@ New in v0.3:
 | `POST /api/program` | `{"fixtures": "all" \| [i], "program": "chase", "speed": 0-100, "size": 0-100, "variation": 0-5, "music": false}` |
 | `POST /api/program/stop` | `{"fixtures": [i]}`, or `{}` to stop everything |
 | `POST /api/beat` | `{"source": "tap" \| "mic"}`: one beat, returns 204 |
+| `POST /api/club` | `{"on", "mode", "colors", "auto_build", "build_bars", "feel", "pump", "action": "build" \| "drop" \| "break" \| "one"}`: the beat show; returns state (`club`) |
 | `POST /api/group` | `{"fixtures": [i], "brightness": 0-100, "enabled": true}`, either field optional |
 | `POST /api/position` | `{"index", "x", "y"}`: stage map position, 0-1 |
 

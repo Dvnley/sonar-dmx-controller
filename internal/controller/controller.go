@@ -113,6 +113,7 @@ type Controller struct {
 	beats        BeatClock
 	xfade        *crossfade // mood crossfade
 	cycle        *cycle     // moving mood
+	club         *club      // beat show
 	pulse        float64    // beat pulse of a still mood
 	playingID    string
 	dark         bool   // fading to "Lights off"
@@ -489,6 +490,7 @@ type State struct {
 	Faders      FaderState            `json:"faders"`
 	Auto        AutoState             `json:"auto"`
 	Tools       ToolsState            `json:"tools"`
+	Club        ClubState             `json:"club"`
 }
 
 // State snapshots everything the UI needs.
@@ -501,7 +503,7 @@ func (c *Controller) State() State {
 		FixtureMode: 6, Addresses: []int{}, Names: []string{}, Fixtures: []FixtureView{},
 		Conflicts: fixture.Overlaps(c.cfg.Fixtures), ConfigPath: c.path, Types: fixture.ChannelTypes,
 		Perform: c.performState(), Moods: c.moodInfos(), Schedule: c.scheduleState(),
-		Show: c.showState(), Faders: c.faderState(), Auto: c.autoInfo(), Tools: c.toolsState(),
+		Show: c.showState(), Faders: c.faderState(), Auto: c.autoInfo(), Tools: c.toolsState(), Club: c.clubState(),
 	}
 	if s.Conflicts == nil {
 		s.Conflicts = []fixture.Conflict{}

@@ -98,11 +98,22 @@ func TestBeatDrivesMotionAndPulse(t *testing.T) {
 	if f.Brightness >= 100 {
 		t.Fatalf("pulse should dim between beats, brightness %d", f.Brightness)
 	}
-	// no music for a while: back to the clock and no pulse
+	// a tapped tempo holds after the taps stop
+	*now = now.Add(10 * time.Second)
+	c.Frames()
+	if !c.beatLive(*now) {
+		t.Fatal("tapped tempo should keep going")
+	}
+	// mic beats have to keep coming: no music for a while goes back to
+	// the clock and no pulse
+	for i := 0; i < 4; i++ {
+		c.Beat("mic")
+		*now = now.Add(500 * time.Millisecond)
+	}
 	*now = now.Add(10 * time.Second)
 	c.Frames()
 	if c.beatLive(*now) {
-		t.Fatal("beat should have gone stale")
+		t.Fatal("mic beat should have gone stale")
 	}
 }
 
