@@ -466,7 +466,18 @@ func kick(frac, sharp float64) float64 { return math.Exp(-frac * sharp) }
 // pumpCurve is how bright the lights are through a beat when they pump: full
 // on the kick, ducking down, then swelling back for the next one.
 func pumpCurve(frac float64) float64 {
-	return 0.15 + 0.85*math.Max(math.Exp(-frac*5), math.Pow(frac, 3))
+	return 0.06 + 0.94*hardPump(frac)
+}
+
+// hardPump is a real pump: full the instant the kick lands, down to dark by
+// the middle of the beat and held dark until the next kick, so each beat
+// reads as a clear punch instead of a smooth wobble.
+func hardPump(frac float64) float64 {
+	if frac >= 0.5 {
+		return 0
+	}
+	x := 1 - frac/0.5
+	return x * x
 }
 
 func whiteMix(c [3]uint8, t float64) [3]uint8 {
@@ -495,10 +506,10 @@ func modeFrame(mode string, t beatTime, col func(float64) [3]uint8, hype, nf boo
 		// one color a bar, pumping from nearly dark to full on every kick
 		rate := 1 + h
 		f := math.Mod(t.beatF*rate, 1)
-		lv := 0.03 + 0.97*math.Max(math.Exp(-f*3.2), math.Pow(f, 4))
+		lv := hardPump(f)
 		c := clubColor{rgb: col(t.bar + t.phrase*8), level: lv}
 		fr.wash, fr.spider = c, c
-		fr.spots = clubSpot{level: 0.25 + 0.75*lv, x: -math.Cos(math.Pi * t.rel / 2), y: -0.2, amp: 0.4 + 0.1*h, spin: -1}
+		fr.spots = clubSpot{level: lv, x: -math.Cos(math.Pi * t.rel / 2), y: -0.2, amp: 0.4 + 0.1*h, spin: -1}
 	case "swell":
 		// the color swells up through the bar, then cuts to the next on the 1
 		span := 4 / (1 + h)
