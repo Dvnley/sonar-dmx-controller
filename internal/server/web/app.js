@@ -2,12 +2,15 @@
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+// The standalone iPad app adds this to its web view's user agent.
+const inApp = /SonarDMXiPad/.test(navigator.userAgent);
+const here = inApp ? "iPad" : "Mac";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let state = null;
 let diag = null;
 let profiles = [];
-let tab = "perform";
+let tab = "show";
 let cardSig = "";
 let patchDraft = null;
 let patchDirty = false;
@@ -66,11 +69,18 @@ document.addEventListener("pointerup", () => { dragging = 0; });
 document.addEventListener("pointercancel", () => { dragging = 0; });
 
 // ---------- tabs ----------
-$$("nav button").forEach(b => b.onclick = () => {
+// The Show tab is all most nights need; the other tabs sit behind "More".
+const setMore = on => { document.body.classList.toggle("showall", on); $("#more").textContent = on ? "Less" : "More"; savePref("more", on); };
+setMore(loadPref("more", false));
+document.body.dataset.tab = "show";
+$("#more").onclick = () => setMore(!document.body.classList.contains("showall"));
+$$("nav button[data-tab]").forEach(b => b.onclick = () => {
   tab = b.dataset.tab;
-  $$("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.body.dataset.tab = tab;
+  $$("nav button[data-tab]").forEach(x => x.classList.toggle("active", x === b));
   $$(".tab").forEach(s => s.classList.toggle("hidden", s.id !== "tab-" + tab));
   if (tab === "patch" && !patchDirty) resetDraft();
+  if (tab === "presets" && window.openPresets) openPresets();
   render();
 });
 
@@ -84,6 +94,10 @@ function render() {
   if (tab === "patch") { if (!patchDraft) resetDraft(); renderPatchWarnings(); }
   renderSweep();
   renderSetup();
+  if (tab === "presets" && window.renderPresets) renderPresets();
+  if (window.renderMoods) renderMoods();
+  if (window.renderShow) renderShow();
+  if (window.renderFaders) renderFaders();
 }
 
 let conflictHTML = "";
@@ -305,7 +319,7 @@ function buildCards() {
       <div class="chans">${fader("Brightness %", f.brightness, { max: 100, data: 'data-bright' })}</div>
       ${moving ? `<div class="xywrap"><div class="xy" title="Drag to aim (pan / tilt)"><div class="dot"></div></div>
         <div class="xybtns"><button data-act="center">Center</button><button data-act="open">Light on</button><button data-act="dark">Light off</button><button data-act="reset">Reset values</button></div></div>` : ""}
-      <div class="chans">${f.channels.map((c, j) => fader(`${j + 1}. ${c.name}`, f.values[j], { data: `data-ch="${j + 1}"` })).join("")}</div>
+      <div class="chans">${f.channels.map((c, j) => `<div>${fader(`${j + 1}. ${c.name}`, f.values[j], { data: `data-ch="${j + 1}"` })}${c.stops?.length ? `<div class="stops">${c.stops.map(s => `<button data-stop="${j + 1}" data-v="${s.value}" title="${s.value}">${esc(s.name)}</button>`).join("")}</div>` : ""}</div>`).join("")}</div>
       ${!moving ? `<div class="row"><button data-act="reset">Reset values</button></div>` : ""}
     </div>`;
   }).join("");
@@ -323,6 +337,7 @@ function buildCards() {
       inp.nextElementSibling.textContent = inp.value;
       throttled(`c${i}.${inp.dataset.ch}`, () => api("/api/fixture", { index: i, values: { [inp.dataset.ch]: +inp.value } }));
     });
+    $$("[data-stop]", card).forEach(b => b.onclick = () => api("/api/fixture", { index: i, values: { [b.dataset.stop]: +b.dataset.v } }));
     $$("[data-act]", card).forEach(b => b.onclick = () => cardAction(i, b.dataset.act));
     const xy = $(".xy", card);
     if (xy) {
@@ -375,6 +390,7 @@ function updateCards() {
     const setRange = (inp, v) => { if (document.activeElement !== inp || !dragging) { inp.value = v; inp.nextElementSibling.textContent = v; } };
     setRange($("[data-bright]", card), f.brightness);
     $$("[data-ch]", card).forEach(inp => setRange(inp, f.values[+inp.dataset.ch - 1]));
+    $$("[data-stop]", card).forEach(b => b.classList.toggle("on", f.values[+b.dataset.stop - 1] === +b.dataset.v));
     const xy = $(".xy", card);
     if (xy && !xy.onpointermove) {
       const p = chIndex(f, "pan"), t = chIndex(f, "tilt");
@@ -610,10 +626,12 @@ function renderDiag() {
   if (!diag) { pill.className = "pill bad"; pill.textContent = "app not responding"; return; }
   if (diag.an2_online) { pill.className = "pill ok"; pill.textContent = `AN2 online (${diag.target})`; }
   else if (diag.artnet_ip_ok) { pill.className = "pill mid"; pill.textContent = `On ${diag.interface_network}, ${diag.target} not answering`; }
-  else { pill.className = "pill bad"; pill.textContent = `No network for ${diag.target}: set USB Ethernet to 2.0.0.2 / 255.0.0.0`; }
+  else { pill.className = "pill bad"; pill.textContent = inApp
+    ? `No network for ${diag.target}: set the iPad's Ethernet to 2.0.0.2 / 255.0.0.0`
+    : `No network for ${diag.target}: set USB Ethernet to 2.0.0.2 / 255.0.0.0`; }
   const rows = [
     ["Node online (ArtPoll)", diag.an2_online ? "yes" : "no"],
-    ["Mac on node's subnet", diag.artnet_ip_ok ? `yes (${diag.interface_network})` : "no"],
+    [`${here} on node's subnet`, diag.artnet_ip_ok ? `yes (${diag.interface_network})` : "no"],
     ["Local IPs", diag.local_ips.join(", ") || "none"],
     ["Target", diag.target],
     ["Listening on UDP 6454", diag.bound_port_6454 ? "yes" : "no (another Art-Net app is open?)"],
@@ -630,6 +648,11 @@ async function refreshRemote() {
   let r;
   try { r = await (await fetch("/api/remote")).json(); } catch (_) { return; }
   const el = $("#remote");
+  if (inApp) {
+    $("#remotecard h2").textContent = "iPad app";
+    el.innerHTML = `<p class="hint">This is the iPad app: the iPad sends the Art-Net itself, no Mac needed. Plug the AN2 into a USB-C Ethernet adapter and set it to 2.0.0.2 / 255.0.0.0 in Settings, Ethernet. Quit the Mac app while this one runs.</p>`;
+    return;
+  }
   if (!r.enabled) {
     el.innerHTML = `<p class="hint">Off. To control the rig from an iPad, quit the app and start it with <b>START-WITH-IPAD.command</b>. The iPad and this Mac need to be on the same Wi-Fi.</p>`;
     return;

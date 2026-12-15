@@ -416,8 +416,9 @@ if (!micOK) {
   $("#mic").disabled = true;
   $("#michint").textContent = "Mic listening only works in the browser on the Mac itself. Use TAP here.";
 }
+$("#mic").textContent = `Listen with this ${here}'s mic`;
 $("#mic").onclick = async () => {
-  if (mic) { mic.stop(); mic = null; $("#mic").textContent = "Listen with this Mac's mic"; $("#mic").classList.remove("primary"); return; }
+  if (mic) { mic.stop(); mic = null; $("#mic").textContent = `Listen with this ${here}'s mic`; $("#mic").classList.remove("primary"); return; }
   try {
     mic = await startMic();
     $("#mic").textContent = "Stop listening";
@@ -428,18 +429,58 @@ $("#mic").onclick = async () => {
   }
 };
 
+// micTap hands blocks of mic samples to onBlock. It uses an AudioWorklet, so
+// the listening runs off the audio thread: a ScriptProcessor sat in Safari's
+// audio output and made other audio (YouTube, Serato) skip when the page was
+// busy. Messages keep coming when the tab is in the background.
+async function micTap(ctx, input, frames, onBlock) {
+  const sink = ctx.createGain();
+  sink.gain.value = 0;
+  sink.connect(ctx.destination);
+  if (ctx.audioWorklet && window.AudioWorkletNode) {
+    try {
+      const code = `class SonarTap extends AudioWorkletProcessor {
+  constructor(o) { super(); this.n = o.processorOptions.n; this.b = new Float32Array(this.n); this.i = 0; }
+  process(inputs) {
+    const c = inputs[0] && inputs[0][0];
+    if (c) for (let k = 0; k < c.length; k++) {
+      this.b[this.i++] = c[k];
+      if (this.i === this.n) { this.port.postMessage(this.b, [this.b.buffer]); this.b = new Float32Array(this.n); this.i = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor("sonar-tap", SonarTap);`;
+      const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+      await ctx.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      const node = new AudioWorkletNode(ctx, "sonar-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { n: frames } });
+      node.port.onmessage = e => onBlock(e.data);
+      input.connect(node);
+      node.connect(sink);
+      return () => { node.port.onmessage = null; input.disconnect(node); node.disconnect(); sink.disconnect(); };
+    } catch (e) { console.log("AudioWorklet failed, using ScriptProcessor", e); }
+  }
+  // old browsers: a big buffer, cut into blocks, so it rarely holds up the audio
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  proc.onaudioprocess = ev => {
+    const d = ev.inputBuffer.getChannelData(0);
+    for (let i = 0; i + frames <= d.length; i += frames) onBlock(d.slice(i, i + frames));
+  };
+  input.connect(proc);
+  proc.connect(sink);
+  return () => { proc.onaudioprocess = null; input.disconnect(proc); proc.disconnect(); sink.disconnect(); };
+}
+
 async function startMic() {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream);
   const lp = ctx.createBiquadFilter();
   lp.type = "lowpass"; lp.frequency.value = 150;
-  // ScriptProcessor keeps running when the tab is in the background, unlike timers.
-  const proc = ctx.createScriptProcessor(1024, 1, 1);
   const hist = [];
   let last = 0;
-  proc.onaudioprocess = ev => {
-    const d = ev.inputBuffer.getChannelData(0);
+  const onBlock = d => {
     let e = 0;
     for (let i = 0; i < d.length; i++) e += d[i] * d[i];
     e /= d.length;
@@ -452,6 +493,7 @@ async function startMic() {
       fetch("/api/beat", { method: "POST", body: '{"source":"mic"}' }).catch(() => {});
     }
   };
-  src.connect(lp); lp.connect(proc); proc.connect(ctx.destination);
-  return { stop() { proc.disconnect(); src.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); } };
+  src.connect(lp);
+  const untap = await micTap(ctx, lp, 1024, onBlock);
+  return { stop() { untap(); src.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); } };
 }
