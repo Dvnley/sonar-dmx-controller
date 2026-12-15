@@ -26,6 +26,11 @@ var Programs = []ProgramInfo{
 	{"chase", "Chase"}, {"jump", "Color jump"}, {"fade", "Color fade"}, {"rainbow", "Rainbow"},
 	{"wave", "Wave"}, {"pulse", "Pulse"}, {"strobe", "Strobe pop"}, {"police", "Police"},
 	{"fire", "Fire"}, {"sparkle", "Sparkle"},
+	{"breathe", "Breathe"}, {"heartbeat", "Heartbeat"}, {"lightning", "Lightning"},
+	{"ocean", "Ocean"}, {"sunset", "Sunset"}, {"disco", "Disco"}, {"water", "Water"},
+	{"waveform", "Waveform colors"},
+	{"twinkle", "Twinkle"}, {"march", "Color march"}, {"fireworks", "Fireworks"},
+	{"candle", "Candlelight"}, {"spooky", "Spooky"},
 }
 
 // Palettes are the program variations.
@@ -39,6 +44,17 @@ var Palettes = []struct {
 	{"Party", [][3]uint8{{255, 0, 200}, {0, 220, 255}, {255, 230, 0}, {90, 0, 255}}},
 	{"Red/Blue", [][3]uint8{{255, 0, 0}, {0, 0, 255}}},
 	{"Pink/Purple", [][3]uint8{{255, 40, 140}, {150, 0, 255}, {255, 0, 255}}},
+	// holiday colors
+	{"Christmas", [][3]uint8{{255, 0, 0}, {0, 255, 0}, {255, 170, 80}}},
+	{"Candy cane", [][3]uint8{{255, 0, 0}, {255, 255, 255}}},
+	{"Winter", [][3]uint8{{0, 60, 255}, {200, 220, 255}, {0, 160, 255}}},
+	{"Hanukkah", [][3]uint8{{0, 40, 255}, {255, 255, 255}, {60, 150, 255}}},
+	{"Gold & silver", [][3]uint8{{255, 160, 0}, {220, 225, 255}, {255, 200, 60}}},
+	{"Valentine", [][3]uint8{{255, 0, 30}, {255, 40, 140}, {255, 120, 170}}},
+	{"Shamrock", [][3]uint8{{0, 255, 0}, {0, 180, 40}, {255, 170, 0}}},
+	{"Stars & stripes", [][3]uint8{{255, 0, 0}, {255, 255, 255}, {0, 0, 255}}},
+	{"Halloween", [][3]uint8{{255, 80, 0}, {130, 0, 255}, {60, 255, 0}}},
+	{"Harvest", [][3]uint8{{255, 90, 0}, {255, 160, 0}, {200, 20, 0}}},
 }
 
 // ProgramRun is one running program.
@@ -49,7 +65,19 @@ type ProgramRun struct {
 	Size      float64 `json:"size"`      // 0-100: how far the pattern is spread across fixtures
 	Variation int     `json:"variation"` // palette index
 	Music     bool    `json:"music"`     // follow the music beat
-	start     time.Time
+	// extra color channels (amber, UV, white) kept on under the effect, on
+	// lights that have them
+	Amber uint8 `json:"amber,omitempty"`
+	UV    uint8 `json:"uv,omitempty"`
+	White uint8 `json:"white,omitempty"`
+	start time.Time
+	base  float64 // beats done before start, so a speed change does not jump
+}
+
+// rebase folds the beats done so far into base, before the speed changes.
+func (r *ProgramRun) rebase(now time.Time) {
+	r.base += now.Sub(r.start).Minutes() * r.bpm()
+	r.start = now
 }
 
 // bpm is the free-running tempo for a speed setting.
@@ -68,6 +96,15 @@ type BeatClock struct {
 	taps   []time.Time
 	count  float64
 	Source string
+	// Ableton Link (Serato): the session tempo, which wins over the mic
+	// and taps while it keeps coming
+	linkSeen  time.Time
+	linkPeers int
+}
+
+// linkLive is true while a Link session keeps announcing its tempo.
+func (b *BeatClock) linkLive(now time.Time) bool {
+	return !b.linkSeen.IsZero() && now.Sub(b.linkSeen) < 4*time.Second
 }
 
 // BeatState is the music part of GET /api/state.
@@ -75,6 +112,8 @@ type BeatState struct {
 	BPM    float64 `json:"bpm"`
 	Source string  `json:"source"`
 	Live   bool    `json:"live"` // a beat arrived in the last few seconds
+	Link   bool    `json:"link"` // following an Ableton Link session (Serato)
+	Peers  int     `json:"peers,omitempty"`
 }
 
 func (b *BeatClock) beat(now time.Time, source string) {
@@ -120,7 +159,10 @@ func (b *BeatClock) position(now time.Time) float64 {
 }
 
 func (b *BeatClock) state(now time.Time) BeatState {
-	s := BeatState{Source: b.Source, Live: !b.last.IsZero() && now.Sub(b.last) < 4*time.Second}
+	s := BeatState{Source: b.Source, Live: !b.last.IsZero() && now.Sub(b.last) < 4*time.Second, Link: b.linkLive(now)}
+	if s.Link {
+		s.Peers = b.linkPeers
+	}
 	if b.period > 0 {
 		s.BPM = math.Round(60/b.period.Seconds()*10) / 10
 	}
@@ -134,7 +176,48 @@ func (c *Controller) Beat(source string) {
 	if source != "tap" {
 		source = "mic"
 	}
+	if c.beats.linkLive(c.now()) {
+		return // Serato's tempo wins
+	}
 	c.beats.beat(c.now(), source)
+}
+
+// LinkTempo takes the tempo of an Ableton Link session (Serato DJ Pro with
+// Link on). The beat clock runs at that tempo, and the first time a session
+// shows up the effects switch to following the beat, so they speed up and
+// slow down with the DJ without anyone touching the Speed slider.
+func (c *Controller) LinkTempo(bpm float64, peers int) {
+	if bpm < 20 || bpm > 999 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.now()
+	b := &c.beats
+	if !b.linkLive(now) && !c.showMusic {
+		speed := 50.0
+		if c.showSpeedSet {
+			speed = c.showSpeed
+		}
+		c.showSpeed, c.showMusic, c.showSpeedSet = speed, true, true
+		for _, r := range c.runs {
+			r.rebase(now)
+			r.Music = true
+		}
+		for _, r := range c.moves {
+			r.Music = true
+		}
+	}
+	// fold DJ tempos like 70 or 175 into the range the lights like
+	for bpm < 70 {
+		bpm *= 2
+	}
+	for bpm > 180 {
+		bpm /= 2
+	}
+	b.count = b.position(now)
+	b.period = time.Duration(60 / bpm * float64(time.Second))
+	b.last, b.linkSeen, b.linkPeers, b.Source = now, now, peers, "link"
 }
 
 // StartProgram runs a program on the given color fixtures (nil = all),
@@ -165,11 +248,17 @@ func (c *Controller) StartProgram(targets []int, run ProgramRun) error {
 	run.start = c.now()
 	for _, r := range c.runs {
 		if r.Program == run.Program && sameInts(r.Fixtures, fx) {
-			run.start = r.start
+			r.rebase(run.start)
+			run.base = r.base
+			if run.Amber == 0 && run.UV == 0 && run.White == 0 {
+				// a speed or color change keeps the extra channels
+				run.Amber, run.UV, run.White = r.Amber, r.UV, r.White
+			}
 		}
 	}
 	c.removeFromRuns(fx)
 	c.rainbowSec = 0
+	c.stopMotion()
 	c.runs = append(c.runs, &run)
 	return nil
 }
@@ -220,7 +309,7 @@ func (c *Controller) applyPrograms(fixtures []fixture.Fixture, now time.Time) {
 		if r.Music && c.beats.period > 0 {
 			pos = c.beats.position(now) * r.musicRate()
 		} else {
-			pos = now.Sub(r.start).Minutes() * r.bpm()
+			pos = r.base + now.Sub(r.start).Minutes()*r.bpm()
 		}
 		n := len(r.Fixtures)
 		for k, i := range r.Fixtures {
@@ -228,9 +317,24 @@ func (c *Controller) applyPrograms(fixtures []fixture.Fixture, now time.Time) {
 				continue
 			}
 			rgb, level := programColor(r, pos, k, n)
+			if r.Program == "waveform" {
+				rgb, level = c.waveformColor(r, now, k, n)
+			}
 			f := fixtures[i]
 			f.Values = append(fixture.Values(nil), f.Values...)
 			setRGB(&f, scale8(rgb[0], level), scale8(rgb[1], level), scale8(rgb[2], level))
+			if r.Amber > 0 || r.UV > 0 || r.White > 0 {
+				setExtras(&f, r.Amber, r.UV, r.White, level)
+			}
+			if r.Program == "candle" {
+				// candles glow on the amber channel where there is one
+				if a := f.Find(fixture.Amber); a >= 0 {
+					f.Values[a] = max(f.Values[a], scale8(200, level))
+				}
+			}
+			if r.Program == "water" {
+				whiteFromRGB(&f) // the crests use a real white channel when there is one
+			}
 			fixtures[i] = f
 		}
 	}
@@ -297,6 +401,108 @@ func programColor(r *ProgramRun, pos float64, k, n int) ([3]uint8, float64) {
 		t := math.Floor(pos * 6)
 		flick := 0.55 + 0.45*noise(t, k)
 		return mixRGB([3]uint8{255, 30, 0}, [3]uint8{255, 140, 0}, noise(t+7, k)), flick
+	case "breathe":
+		// slow swell up and down through the palette, never fully dark
+		level := 0.12 + 0.88*(0.5-0.5*math.Cos(2*math.Pi*(pos/8-off)))
+		return at(math.Floor(pos/8 - off)), level
+	case "heartbeat":
+		// two quick thumps per beat pair, then rest
+		t := math.Mod(pos-off*2, 2)
+		level := 0.08 + math.Exp(-t*9) + 0.7*math.Exp(-math.Max(0, t-0.35)*9)*b2f(t > 0.35)
+		return at(math.Floor((pos - off*2) / 2)), clampF(level, 0, 1)
+	case "lightning":
+		// deep blue sky with sudden white flickers
+		t := math.Floor(pos * 8)
+		if noise(math.Floor(pos/2), k) > 0.55 && math.Mod(pos, 2) < 0.4 && noise(t, k) > 0.35 {
+			return [3]uint8{255, 255, 255}, 1
+		}
+		return [3]uint8{10, 0, 90}, 0.6
+	case "ocean":
+		// rolling blues and teals
+		x := 0.5 + 0.5*math.Sin(2*math.Pi*(pos/10-off)) // color
+		y := 0.55 + 0.45*math.Sin(2*math.Pi*(pos/6-off*0.7)+1)
+		return mixRGB([3]uint8{0, 30, 255}, [3]uint8{0, 220, 180}, x), y
+	case "water":
+		// rippling water: three waves at odd speeds cross the rig in
+		// different directions, so blue rolls between the lights and white
+		// flickers where the crests meet, like light through a pool
+		w := math.Max(spread, 0.6)
+		o := float64(k) / float64(max(n, 1)) * w
+		s := math.Sin(2*math.Pi*(pos/3-o*1.3)) + math.Sin(2*math.Pi*(pos/4.7+o*0.8)+1.7) +
+			0.6*math.Sin(2*math.Pi*(pos*0.9-o*2.1)+float64(k))
+		c := clampF((s+2.6)/5.2, 0, 1)
+		col := mixRGB([3]uint8{0, 25, 255}, [3]uint8{0, 150, 255}, c)
+		crest := math.Pow(c, 4)
+		col = mixRGB(col, [3]uint8{235, 245, 255}, crest*1.4)
+		return col, 0.4 + 0.6*c
+	case "sunset":
+		// a long slow drift through warm colors
+		sun := [][3]uint8{{255, 140, 0}, {255, 50, 0}, {255, 0, 60}, {170, 0, 200}, {255, 50, 0}}
+		x := math.Mod(pos/16+off, float64(len(sun)))
+		i := int(x)
+		return mixRGB(sun[i], sun[(i+1)%len(sun)], x-float64(i)), 1
+	case "disco":
+		// a new random bright color every half beat
+		t := math.Floor(pos*2) + float64(k)*3
+		h := noise(t, k)
+		r8, g8, b8 := hsv(h, 1, 1)
+		return [3]uint8{r8, g8, b8}, 1
+	case "twinkle":
+		// like a string of fairy lights: each light holds a color and
+		// gently twinkles, with the odd bright white glint
+		c0 := at(math.Floor(pos/8) + math.Round(off*float64(n)))
+		t := pos * 1.5
+		i0 := math.Floor(t)
+		u := t - i0
+		u = u * u * (3 - 2*u)
+		level := 0.3 + 0.7*(noise(i0, k)*(1-u)+noise(i0+1, k)*u)
+		g := math.Floor(pos * 3)
+		if noise(g+500, k) > 0.88 {
+			glint := 1 - (pos*3 - g)
+			return mixRGB(c0, [3]uint8{255, 255, 255}, glint*0.8), 1
+		}
+		return c0, level
+	case "march":
+		// the colors step along one by one, each change a quick soft fade
+		x := pos - off*float64(len(pal))
+		i := math.Floor(x)
+		t := clampF((x-i-0.75)/0.25, 0, 1)
+		return mixRGB(at(i), at(i+1), t), 1
+	case "fireworks":
+		// bursts of color that flash white, fade and crackle, then dark
+		x := pos/2 + noise(3, k)*spread
+		b := math.Floor(x)
+		t := (x - b) * 2 // beats since the burst
+		col := at(math.Floor(noise(b, k) * float64(len(pal))))
+		if t < 0.08 {
+			return [3]uint8{255, 255, 255}, 1
+		}
+		level := math.Exp(-(t - 0.08) * 1.8)
+		if t > 0.5 && noise(math.Floor(pos*16), k) < 0.45 {
+			level *= 0.25 // crackle
+		}
+		return col, level
+	case "candle":
+		// a soft, warm, never-still flicker
+		t := pos * 3
+		i0 := math.Floor(t)
+		u := t - i0
+		w := noise(i0, k)*(1-u) + noise(i0+1, k)*u
+		level := 0.65 + 0.35*w
+		if noise(math.Floor(pos*12), k) > 0.93 {
+			level *= 0.7 // a quick gutter
+		}
+		return mixRGB([3]uint8{255, 90, 0}, [3]uint8{255, 150, 30}, w), level
+	case "spooky":
+		// slow drift through the colors, with a dying-bulb flicker now
+		// and then
+		x := pos/6 + off*float64(len(pal))
+		col := mixRGB(at(math.Floor(x)), at(math.Floor(x)+1), x-math.Floor(x))
+		level := 0.55 + 0.45*math.Sin(2*math.Pi*pos/8)
+		if noise(math.Floor(pos/3), k) > 0.6 && math.Mod(pos, 3) < 0.6 && noise(math.Floor(pos*14), k) > 0.4 {
+			level = 0.03
+		}
+		return col, level
 	case "sparkle":
 		t := math.Floor(pos * 4)
 		if noise(t, k) > 0.8 {
@@ -305,6 +511,19 @@ func programColor(r *ProgramRun, pos float64, k, n int) ([3]uint8, float64) {
 		return at(pos/8 + off*float64(len(pal))), 0.6
 	}
 	return [3]uint8{}, 0
+}
+
+// whiteFromRGB moves the white part of a color onto the white channel.
+func whiteFromRGB(f *fixture.Fixture) {
+	w, r, g, b := f.Find(fixture.White), f.Find(fixture.Red), f.Find(fixture.Green), f.Find(fixture.Blue)
+	if w < 0 || r < 0 || g < 0 || b < 0 {
+		return
+	}
+	m := min(f.Values[r], f.Values[g], f.Values[b])
+	f.Values[w] = m
+	f.Values[r] -= m
+	f.Values[g] -= m
+	f.Values[b] -= m
 }
 
 // noise is a cheap deterministic 0-1 hash for flicker effects.
@@ -377,4 +596,11 @@ func (c *Controller) SetPosition(index int, x, y float64) error {
 	c.cfg.Fixtures[index].Pos = &fixture.Point{X: clampF(x, 0, 1), Y: clampF(y, 0, 1)}
 	c.changed()
 	return nil
+}
+
+func b2f(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
 }
