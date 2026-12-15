@@ -40,17 +40,20 @@ back to the default rig.
 Command-line flags: `-addr 127.0.0.1:8080`, `-config <path>`, `-no-browser`,
 `-remote`, `-pin <digits>`.
 
-## iPad remote
+## Phone or iPad remote
 
-The Mac still sends the Art-Net; the iPad is a touch remote for it.
+The Mac still sends the Art-Net; the phone or iPad is a touch remote for it.
 
-1. Start the app with `START-WITH-IPAD.command` instead of the other START
-   script. The Mac and the iPad must be on the same Wi-Fi.
-2. On the Mac, the Setup tab (and the Terminal window) shows the address to
-   open on the iPad, such as `http://Danleys-MacBook.local:8080`, and a
-   6-digit PIN.
-3. On the iPad, open that address in Safari and enter the PIN. Then tap
-   Share, **Add to Home Screen** to get an app icon.
+1. Start the app as usual (any START file: they all let phones join). The
+   Mac and the phone must be on the same Wi-Fi, or the Mac can join the
+   phone's Personal Hotspot.
+2. On the Mac, tap **Use your phone** on the Show tab. It shows a **QR code**.
+3. Point the phone's Camera at the QR code and tap the link that pops up.
+   The PIN is in the code, so it signs in by itself. Then tap Share,
+   **Add to Home Screen** to get an app icon.
+
+No camera? Under the QR code, "Type it in instead" shows the address (such
+as `http://Danleys-MacBook.local:8080`) and the 6-digit PIN.
 
 The PIN is made once and saved in the config, so the iPad stays signed in.
 Other devices without it see only the PIN page. The Mac itself never needs

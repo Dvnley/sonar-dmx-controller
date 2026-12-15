@@ -1025,6 +1025,7 @@ function renderSchedule(panel) {
 
 // ---------- phone ----------
 let phoneInfo = null;
+let phoneQR = "";
 async function loadPhoneInfo() {
   try { phoneInfo = await (await fetch("/api/remote")).json(); } catch (_) { phoneInfo = null; }
   if (shSel === "phone") { showSig = ""; renderShow(); }
@@ -1038,18 +1039,32 @@ function renderPhone(panel) {
   else if (!r.enabled) body = `
     <ol class="ph-steps">
       <li>Quit the app (close its Terminal window).</li>
-      <li>Start it with <b>START-WITH-PHONE.command</b> in the same folder instead.</li>
+      <li>Start it again with <b>START-APPLE-SILICON.command</b> (or <b>START-INTEL</b>) from the newest app folder. Every START file now lets phones join.</li>
       <li>Come back here: the address and PIN for your phone will show up.</li>
     </ol>`;
-  else body = `
+  else {
+    const urls = r.urls || [];
+    // numbers work on every phone; the .local name is the fallback
+    if (!urls.includes(phoneQR)) phoneQR = urls.find(u => /\/\/\d/.test(u)) || urls[0] || "";
+    const qr = phoneQR ? `
+      <div class="ph-qr">
+        <img src="/api/remote/qr?url=${encodeURIComponent(phoneQR)}&v=${Date.now()}" alt="QR code for the phone remote">
+        ${urls.length > 1 ? `<div class="ph-qrpick"><span class="hint">Doesn't open? Try another address:</span>${urls.map(u => `<button class="sh-small${u === phoneQR ? " on" : ""}" data-qr="${esc(u)}">${esc(u.replace(/^http:\/\//, ""))}</button>`).join("")}</div>` : ""}
+      </div>` : `<p class="hint">The Mac has no Wi-Fi address yet. Join a network or the hotspot, then check again.</p>`;
+    body = `
     <ol class="ph-steps">
-      <li>Put your phone on the <b>same Wi-Fi</b> as this Mac.<br><span class="hint">No Wi-Fi? Turn on your phone's <b>Personal Hotspot</b> and join it from the Wi-Fi menu on the Mac. The lights keep working through the cable.</span></li>
-      <li>On the phone, open Safari and type:<div class="ph-urls">${(r.urls || []).map(u => `<code>${esc(u.replace(/^http:\/\//, ""))}</code>`).join("") || `<span class="hint">The Mac has no Wi-Fi address yet. Join a network or the hotspot, then check again.</span>`}</div></li>
-      <li>Enter the PIN <b class="ph-pin">${esc(r.pin)}</b></li>
+      <li>Put your phone or iPad on the <b>same Wi-Fi</b> as this Mac.<br><span class="hint">No Wi-Fi? Turn on your phone's <b>Personal Hotspot</b> and join it from the Wi-Fi menu on the Mac. The lights keep working through the cable.</span></li>
+      <li>Open the <b>Camera</b> on the phone, point it at this code, and tap the link that pops up. You're in, no PIN to type.${qr}</li>
       <li>Tap Share, then <b>Add to Home Screen</b> to open it like an app next time.</li>
     </ol>
+    <details class="ph-manual"><summary>No camera? Type it in instead</summary>
+      <p>In Safari on the phone, type:</p><div class="ph-urls">${urls.map(u => `<code>${esc(u.replace(/^http:\/\//, ""))}</code>`).join("") || `<span class="hint">No address yet.</span>`}</div>
+      <p>Then enter the PIN <b class="ph-pin">${esc(r.pin)}</b></p>
+    </details>
     <button class="sh-link" id="ph-again">Check the address again</button>`;
+  }
   panel.innerHTML = `<div class="sh-phead"><div><h2>Use your phone</h2><p>Control the lights from your phone or iPad while this Mac stays plugged into the AN2.</p></div></div>${body}`;
   const again = $("#ph-again", panel);
   if (again) again.onclick = () => { phoneInfo = null; renderPhone(panel); loadPhoneInfo(); };
+  panel.querySelectorAll("[data-qr]").forEach(b => b.onclick = () => { phoneQR = b.dataset.qr; renderPhone(panel); });
 }

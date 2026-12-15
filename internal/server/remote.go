@@ -43,17 +43,28 @@ func guard(opts Options, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// The QR code on the Mac opens /?pin=..., so a scan logs straight in.
+		if q := r.URL.Query(); r.Method == http.MethodGet && q.Has("pin") {
+			if pinOK(q.Get("pin"), opts.PIN) {
+				setPinCookie(w, opts.PIN)
+				q.Del("pin")
+				u := *r.URL
+				u.RawQuery = q.Encode()
+				http.Redirect(w, r, u.RequestURI(), http.StatusSeeOther)
+				return
+			}
+			time.Sleep(time.Second)
+			loginPage(w, http.StatusUnauthorized, "That code is out of date. Scan the QR code on the Mac again, or type the PIN.")
+			return
+		}
 		if r.URL.Path == "/login" && r.Method == http.MethodPost {
 			if pinOK(r.FormValue("pin"), opts.PIN) {
-				http.SetCookie(w, &http.Cookie{
-					Name: pinCookie, Value: opts.PIN, Path: "/", HttpOnly: true,
-					SameSite: http.SameSiteLaxMode, MaxAge: 365 * 24 * 3600,
-				})
+				setPinCookie(w, opts.PIN)
 				http.Redirect(w, r, "/", http.StatusSeeOther)
 				return
 			}
 			time.Sleep(time.Second) // slow down guessing
-			loginPage(w, http.StatusUnauthorized, "Wrong PIN. It is shown in the Setup tab on the Mac.")
+			loginPage(w, http.StatusUnauthorized, "Wrong PIN. It is shown on the Mac under Show › Use your phone.")
 			return
 		}
 		if c, err := r.Cookie(pinCookie); err == nil && pinOK(c.Value, opts.PIN) {
@@ -65,6 +76,13 @@ func guard(opts Options, next http.Handler) http.Handler {
 			return
 		}
 		loginPage(w, http.StatusOK, "")
+	})
+}
+
+func setPinCookie(w http.ResponseWriter, pin string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: pinCookie, Value: pin, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, MaxAge: 365 * 24 * 3600,
 	})
 }
 
@@ -84,7 +102,7 @@ button{background:#4f8cff;border-color:#4f8cff;color:#fff;font-weight:600}
 </style></head><body>
 <form method="post" action="/login">
 <h1>Sonar DMX</h1>
-<p>Enter the PIN shown in the Setup tab on the Mac.</p>
+<p>Scan the QR code on the Mac (Show › Use your phone), or enter the PIN shown there.</p>
 {{if .}}<p class="err">{{.}}</p>{{end}}
 <input name="pin" inputmode="numeric" autocomplete="one-time-code" autofocus required>
 <button>Connect</button>

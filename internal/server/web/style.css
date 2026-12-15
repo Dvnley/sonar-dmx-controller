@@ -432,6 +432,13 @@ nav .morebtn:hover { color: var(--text); }
 .ph-urls { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .ph-urls code { font-size: 18px; padding: 8px 12px; background: #11141a; border-radius: 8px; align-self: flex-start; user-select: all; }
 .ph-pin { font-size: 26px; letter-spacing: 4px; margin-left: 6px; }
+.ph-qr { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin-top: 10px; }
+.ph-qr img { width: 240px; height: 240px; border-radius: 12px; background: #fff; image-rendering: pixelated; }
+.ph-qrpick { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 280px; }
+.ph-qrpick .sh-small.on { border-color: var(--accent, #4f8cff); }
+.ph-manual { margin-top: 16px; color: var(--dim); }
+.ph-manual summary { cursor: pointer; }
+.ph-manual p { margin: 8px 0; }
 
 /* show: auto */
 .sh-auto { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 14px; align-items: stretch; }
