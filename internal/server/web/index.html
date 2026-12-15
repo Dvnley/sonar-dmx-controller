@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sonar DMX">
+<meta name="theme-color" content="#171a21">
+<title>Sonar DMX Controller</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Sonar DMX</h1>
+  <div id="status" class="pill">checking…</div>
+  <nav>
+    <button data-tab="show" class="active">Show</button>
+    <button data-tab="faders">Faders</button>
+    <button class="adv" data-tab="perform">Perform</button>
+    <button class="adv" data-tab="moods">Moods &amp; schedule</button>
+    <button class="adv" data-tab="live">Fixtures</button>
+    <button class="adv" data-tab="patch">Patch</button>
+    <button class="adv" data-tab="presets">Fixture presets</button>
+    <button class="adv" data-tab="sweep">Channel sweep</button>
+    <button class="adv" data-tab="setup">Setup</button>
+    <button id="more" class="morebtn">More</button>
+  </nav>
+</header>
+
+<div id="conflicts" class="banner warn hidden"></div>
+<div id="sweepbanner" class="banner info hidden"></div>
+<div id="error" class="banner err hidden"></div>
+
+<main>
+<!-- SHOW -->
+<section id="tab-show" class="tab">
+  <div id="sh-conn" class="fd-conn hidden"></div>
+  <div id="sh-rig" class="sh-rig hidden"></div>
+  <div id="sh-check" class="sh-check hidden"></div>
+
+  <div class="sh-tips hidden" id="sh-tips">
+    <div>
+      <b>Quick start</b>
+      <ol>
+        <li><b>Tap a look</b> in the row below to play it.</li>
+        <li>Or tap <b>Auto</b> and play music: the lights follow it by themselves.</li>
+        <li>Tap <b>Spots</b>, <b>Chauvet wash</b> or <b>Spider</b> to change just that light.</li>
+        <li><b>Schedule</b> runs a whole night on its own, and can switch Auto on.</li>
+        <li>Before a gig, tap <b>Check my lights</b> at the bottom to see each light answer.</li>
+      </ol>
+      <p class="sh-keys">Keys on the Mac: <kbd>A</kbd> Auto · <kbd>B</kbd> Blackout · <kbd>F</kbd> Flash (hold) · <kbd>S</kbd> Strobe · <kbd>Z</kbd> Back · <kbd>1</kbd>–<kbd>9</kbd> looks · hold <kbd>W</kbd> <kbd>R</kbd> <kbd>U</kbd> for white, red, blue</p>
+    </div>
+    <button id="sh-tipsok" class="primary">Got it</button>
+  </div>
+
+  <div class="sh-auto" id="sh-auto">
+    <button id="sh-autobtn" class="sh-autobtn"><b>Auto</b><small id="sh-autosub">Let the music run the lights</small></button>
+    <div class="sh-autoinfo">
+      <div class="sh-meter"><i id="sh-autometer"></i></div>
+      <div id="sh-autotxt" class="sh-autotxt"></div>
+      <div class="sh-viz hidden"><canvas id="sh-viz"></canvas><span id="sh-vizt"></span></div>
+      <label class="sh-sens"><span>Mic sensitivity</span><input id="sh-autosens" type="range" min="0" max="100"><b id="sh-autosensv"></b></label>
+    </div>
+  </div>
+
+  <div class="sh-bar">
+    <div class="sh-hits">
+      <button id="sh-blackout" class="sh-bo">Blackout</button>
+      <button id="sh-flash" class="sh-hit">Flash <small>hold</small></button>
+      <button id="sh-strobe" class="sh-hit">Strobe</button>
+    </div>
+    <label class="sh-dial"><span>Brightness</span><input id="sh-master" type="range" min="0" max="100"><b id="sh-masterv"></b></label>
+    <label class="sh-dial"><span>Speed</span><input id="sh-speed" type="range" min="0" max="100"><b id="sh-speedword"></b></label>
+  </div>
+
+  <span class="sh-linkpill hidden" id="sh-link"></span>
+  <span class="sh-linkpill sh-wavepill hidden" id="sh-wave"></span>
+
+  <div class="sh-hitrow">
+    <span class="sh-qhead">Hold for color</span>
+    <button class="sh-chit" data-hit="white" style="--hc:#fff">White</button>
+    <button class="sh-chit" data-hit="red" style="--hc:#ff2a2a">Red</button>
+    <button class="sh-chit" data-hit="blue" style="--hc:#2a5bff">Blue</button>
+    <button class="sh-chit" data-hit="green" style="--hc:#2ad06a">Green</button>
+    <button class="sh-chit" data-hit="uv" style="--hc:#8a2bff">UV</button>
+    <button class="sh-chit" data-hit="amber" style="--hc:#ffa21a">Amber</button>
+    <span class="grow"></span>
+    <span class="sh-qhead">Strobe speed</span>
+    <div class="sh-seg" id="sh-strobespeed"><button data-hz="4">Slow</button><button data-hz="8">Medium</button><button data-hz="14">Fast</button></div>
+  </div>
+
+  <div class="sh-lookbar">
+    <span class="sh-qhead">Looks</span>
+    <div class="sh-seg" id="sh-fade" title="How long a look takes to fade in"><button data-fade="0">Snap</button><button data-fade="1.5">Fade</button><button data-fade="4">Slow fade</button></div>
+    <span class="grow"></span>
+    <button id="sh-undo" class="sh-small" title="Go back to what was on before">↶ Back</button>
+    <span id="sh-savewrap"><button id="sh-savenow" class="sh-small">+ Save what's on</button></span>
+  </div>
+  <div class="sh-qlooks" id="sh-qlooks"></div>
+  <div class="sh-holidays" id="sh-holidays"></div>
+
+  <div class="sh-lights" id="sh-lights"></div>
+
+  <div class="sh-panel" id="sh-panel"></div>
+
+  <div class="sh-foot">
+    <label class="sh-small sh-beat"><input type="checkbox" id="sh-music"> Follow the beat</label>
+    <button id="sh-tap" class="sh-small hidden">Tap to the beat</button>
+    <span class="sh-bpm" id="sh-bpm"></span>
+    <span class="grow"></span>
+    <button id="sh-checkbtn" class="sh-small">Check my lights</button>
+    <button id="sh-phone" class="sh-small">Use your phone</button>
+    <button id="sh-stopall" class="sh-small">Stop all effects</button>
+  </div>
+</section>
+
+<!-- FADERS -->
+<section id="tab-faders" class="tab hidden">
+  <div id="fd-conn" class="fd-conn"></div>
+  <div class="fd-top">
+    <div><h2>Faders</h2><p class="hint">Set any DMX channel by hand, 16 at a time, like your Monoprice desk. A fader you move stays where you put it until you tap <b>Auto</b> under it, or hand everything back.</p></div>
+  </div>
+  <div class="fd-pages" id="fd-pages"></div>
+  <div class="fd-bank" id="fd-bank"></div>
+  <div class="fd-foot">
+    <button id="fd-full">All 16 to full</button>
+    <button id="fd-zero">All 16 to zero</button>
+    <span class="grow"></span>
+    <span class="hint" id="fd-held"></span>
+    <button id="fd-release" class="primary">Hand everything back to the app</button>
+  </div>
+</section>
+
+<!-- LIVE -->
+<section id="tab-perform" class="tab hidden">
+  <div class="pbar">
+    <div class="chips" id="views"><span class="chiplabel">Layout</span></div>
+    <div class="chips" id="fades"><span class="chiplabel">Fade</span></div>
+  </div>
+
+  <div id="view-groups" class="pview"><div class="gcols" id="gcols"></div></div>
+
+  <div id="view-desk" class="pview hidden"><div class="desk" id="desk"></div></div>
+
+  <div id="view-stage" class="pview hidden">
+    <div class="stagewrap">
+      <div class="stagecol">
+        <div class="chips" id="stagesel"><span class="chiplabel">Select</span></div>
+        <div class="stage" id="stage"><div class="stagelabel">STAGE</div></div>
+        <label class="check"><input type="checkbox" id="stagemove"> Move lights (drag them to where they are in the room)</label>
+      </div>
+      <div class="tray">
+        <b id="traytitle">Nothing selected</b>
+        <div class="tswatches" id="tswatches"></div>
+        <label class="pmaster">Level <input id="traylevel" type="range" min="0" max="100"><span id="traylevelv"></span>%</label>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-pads" class="pview hidden">
+    <div class="pbar"><div class="chips" id="groups"></div></div>
+    <div class="pmain">
+      <div class="pads" id="pads"></div>
+      <div class="pside">
+        <div class="wheel" id="wheel" title="Tap or drag to pick any color"><div class="wdot"></div></div>
+      </div>
+    </div>
+    <div class="pbar">
+      <div class="chips" id="strobe"><span class="chiplabel">Strobe</span></div>
+      <div class="chips" id="rainbow"><span class="chiplabel">Rainbow</span></div>
+    </div>
+  </div>
+
+  <div class="pbar showbar">
+    <button id="flash" class="hit flash">FLASH<small>hold</small></button>
+    <button id="pblackout" class="hit">BLACKOUT</button>
+    <button id="markpt" class="hit hidden"></button>
+    <label class="pmaster grow">Master <input id="pmaster" type="range" min="0" max="100"><span id="pmasterv"></span>%</label>
+  </div>
+
+  <div class="card" id="progcard">
+    <div class="fhead"><b>Programs</b><span class="meta" id="progtarget"></span><span class="grow"></span><button id="progstop">Stop</button><button id="progstopall" class="danger">Stop all</button></div>
+    <div class="proggrid" id="proggrid"></div>
+    <div class="progrow">
+      <label class="pmaster">Speed <input id="pspeed" type="range" min="0" max="100"><span id="pspeedv"></span></label>
+      <label class="pmaster">Size <input id="psize" type="range" min="0" max="100"><span id="psizev"></span></label>
+    </div>
+    <div class="chips" id="palettes"><span class="chiplabel">Variation</span></div>
+    <div class="music">
+      <label class="check"><input type="checkbox" id="pmusic"> Music mode (step on the beat)</label>
+      <span class="bpm" id="bpm">no beat</span>
+      <button id="tap" class="hit">TAP</button>
+      <button id="mic">Listen with this Mac's mic</button>
+      <span class="hint" id="michint"></span>
+    </div>
+  </div>
+
+  <div class="card scenes">
+    <div class="fhead"><b>Scenes</b><button id="scenesave">Save to…</button><button id="sceneclear">Clear…</button></div>
+    <p class="hint" id="scenehint">Tap a scene to fade to it.</p>
+    <div class="scenegrid" id="scenegrid"></div>
+  </div>
+</section>
+
+<!-- MOODS & SCHEDULE -->
+<section id="tab-moods" class="tab hidden">
+  <div class="card mnow">
+    <div class="fhead">
+      <b>Autopilot</b>
+      <button id="sc-toggle" class="big">Schedule is off</button>
+    </div>
+    <div id="sc-status" class="mstatus"></div>
+    <div id="sc-today" class="today"></div>
+    <div id="sc-problems"></div>
+  </div>
+
+  <div class="card">
+    <div class="fhead"><b>Moods</b><span class="grow"></span><button id="md-starters">Add starter moods</button></div>
+    <p class="hint">A mood is a whole look: the colors, which program is running, its speed (energy) and variation, and the master level. Set the lights how you want them on the <b>Perform</b> tab, then come back and save it here.</p>
+    <div class="row">
+      <input id="md-name" class="grow" placeholder="Name for the current look, e.g. Chill blue">
+      <button id="md-save" class="primary">Save current look as a mood</button>
+    </div>
+    <div class="chips" id="md-fades" style="margin-top:10px"><span class="chiplabel">Fade when I tap Play</span></div>
+    <div id="md-list" class="moodgrid"></div>
+  </div>
+
+  <div class="card hidden" id="mv-card">
+    <div class="fhead"><b id="mv-title">Points &amp; music</b><span class="grow"></span><button id="mv-play" class="primary">Play this mood</button><button id="mv-close">Done</button></div>
+    <p class="hint">Mark a few points and the mood glides from one to the next, round and round. To mark a point: set the lights how you want them (Perform tab, any layout), then tap <b>Mark point</b>. The button also shows on the Perform tab while this is open. Tap a point to see it on the lights.</p>
+    <div class="row"><button id="mv-mark" class="hit">+ Mark point<small>adds how the lights look right now</small></button></div>
+    <div id="mv-points" class="mpoints"></div>
+    <div class="progrow" style="margin-top:12px">
+      <label class="pmaster">Speed <input id="mv-speed" type="range" min="0" max="100"><span id="mv-speedv"></span></label>
+      <label class="pmaster">Rest on each point <input id="mv-hold" type="range" min="0" max="90"><span id="mv-holdv"></span></label>
+    </div>
+    <div class="music">
+      <b>Music</b>
+      <label class="check"><input type="checkbox" id="mv-beat"> Move on the beat (the speed slider picks every 16, 8, 4, 2 or 1 beats)</label>
+      <label class="pmaster grow">Pulse on the beat <input id="mv-pulse" type="range" min="0" max="100"><span id="mv-pulsev"></span></label>
+      <span class="bpm" id="mv-bpm">no beat</span>
+      <button id="mv-tap" class="hit">TAP</button>
+      <button id="mv-mic">Listen with the mic</button>
+      <p class="hint">The music comes from the TAP button or the Mac's mic (the same as music mode on the Perform tab). When no beat has come in for a few seconds, the mood goes back to its own speed and stops pulsing.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="fhead"><b>Schedule</b><span class="grow"></span><span class="meta" id="sc-zone"></span></div>
+    <p class="hint">Each line plays a mood at a time, and it keeps playing until the next line. Untick days to skip them. Times after midnight count as the next day, so 2:00 AM on a Friday night is <b>Saturday</b>. The fade is how long it takes to blend into the new mood.</p>
+    <div id="sc-rows" class="srows"></div>
+    <div class="row">
+      <button id="sc-add">Add a time</button>
+      <span class="grow"></span>
+      <span class="hint" id="sc-dirty"></span>
+      <button id="sc-revert">Undo changes</button>
+      <button id="sc-save" class="primary">Save schedule</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Leaving it running</h2>
+    <div id="sc-tips" class="tips"></div>
+  </div>
+</section>
+
+<section id="tab-live" class="tab hidden">
+  <div class="bar">
+    <label class="master">Master <input id="master" type="range" min="0" max="100"><span id="masterv"></span>%</label>
+    <button id="blackout" class="big">Blackout</button>
+    <button id="test" class="big">RGBW test</button>
+  </div>
+
+  <div class="card">
+    <h2>Color <small id="colortarget">all color fixtures</small></h2>
+    <div class="swatches">
+      <button data-c="255,0,0,0,0,0" style="--sw:#f33">Red</button>
+      <button data-c="0,255,0,0,0,0" style="--sw:#3d3">Green</button>
+      <button data-c="0,0,255,0,0,0" style="--sw:#36f">Blue</button>
+      <button data-c="0,0,0,255,0,0" style="--sw:#fa0">Amber</button>
+      <button data-c="0,0,0,0,255,0" style="--sw:#eee">White</button>
+      <button data-c="0,0,0,0,0,255" style="--sw:#a3f">UV</button>
+      <button data-c="255,0,255,0,0,0" style="--sw:#f3f">Magenta</button>
+      <button data-c="0,255,255,0,0,0" style="--sw:#3ff">Cyan</button>
+      <button data-c="0,0,0,0,0,0" style="--sw:#333">Off</button>
+    </div>
+    <div class="mixer" id="mixer"></div>
+    <p class="hint">Tick fixtures below to color only those. Fixtures with a color wheel are changed from their own card.</p>
+  </div>
+
+  <div id="cards" class="cards"></div>
+</section>
+
+<!-- PATCH -->
+<section id="tab-patch" class="tab hidden">
+  <div class="card">
+    <h2>Patch</h2>
+    <p class="hint">Edit addresses, modes and channel maps, then <b>Save patch</b>. Overlapping fixtures are allowed but flagged: where two fixtures share a channel the higher value wins.</p>
+    <div class="scroll"><table id="patchtable">
+      <thead><tr><th>Name</th><th>Profile</th><th>Mode</th><th>Univ</th><th>Address</th><th>Chs</th><th>On</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="row">
+      <select id="addprofile"></select>
+      <button id="addfixture">Add fixture</button>
+      <span class="grow"></span>
+      <button id="revertpatch">Revert</button>
+      <button id="savepatch" class="primary">Save patch</button>
+    </div>
+    <div id="patchwarn"></div>
+  </div>
+  <div class="card">
+    <h2>DMX map</h2>
+    <div id="dmxmap"></div>
+  </div>
+</section>
+
+<!-- FIXTURE PRESETS -->
+<section id="tab-presets" class="tab hidden">
+  <div class="presetwrap">
+    <div class="card presetlist">
+      <h2>Fixture presets</h2>
+      <p class="hint">A preset is a fixture's set of sliders: one per DMX channel, in order, each with a name and a type. Make one for a light whose sliders are wrong, then apply it to every fixture of that model.</p>
+      <div class="row"><button id="pr-new" class="primary">New preset</button></div>
+      <div class="row"><select id="pr-fromfix"></select><button id="pr-copyfix">Start from this fixture</button></div>
+      <h3>Your presets</h3>
+      <div id="pr-mine" class="plist"></div>
+      <h3>Built in <small>(open one to save your own copy)</small></h3>
+      <div id="pr-builtin" class="plist"></div>
+    </div>
+    <div class="card presetedit">
+      <div id="pr-empty" class="hint">Pick a preset on the left, or start a new one.</div>
+      <div id="pr-editor" class="hidden">
+        <h2 id="pr-title">New preset</h2>
+        <div class="form">
+          <label class="wide">Name <input id="pr-name" placeholder="e.g. My 9CH spot"></label>
+          <label>Mode <input id="pr-mode" placeholder="9CH"></label>
+          <label class="wide">Notes <input id="pr-notes" placeholder="optional, e.g. set the light's menu to 9CH"></label>
+        </div>
+        <p class="hint">Channel 1 is the light's start address. <b>Type</b> tells the app what a slider does: pan and tilt drive the aim pad, dimmer follows the master and the Light on/off buttons, and so on; use <b>generic</b> if none fits. <b>Buttons</b> are optional named values shown under the slider, written as <code>Name=value</code>, for example <code>White=0, Red=14, Blue=28</code> for a color wheel.</p>
+        <div class="scroll"><table class="chmap" id="pr-chs">
+          <thead><tr><th>#</th><th>Slider name</th><th>Type</th><th>Start at</th><th>Buttons</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="row"><button id="pr-addch">Add channel</button><span class="hint" id="pr-count"></span></div>
+        <h3>Use it on</h3>
+        <div id="pr-apply" class="applylist"></div>
+        <p class="hint">Ticked fixtures switch to these sliders when you save. Fixtures already using this preset always update. Their address does not change.</p>
+        <div class="row">
+          <button id="pr-save" class="primary">Save preset</button>
+          <button id="pr-saveas">Save as new preset</button>
+          <span class="grow"></span>
+          <button id="pr-delete" class="danger">Delete</button>
+        </div>
+        <div id="pr-msg" class="hint"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SWEEP -->
+<section id="tab-sweep" class="tab hidden">
+  <div class="card">
+    <h2>Channel sweep</h2>
+    <p class="hint">While a sweep runs it replaces the normal output (everything not listed is 0), so there is only one Art-Net sender. Use <b>Manual</b> to step at your own pace and note what each channel does.</p>
+    <div class="presets">
+      <button data-preset="spot1">Spot pass 1: ch 1-9 alone</button>
+      <button data-preset="spot2">Spot pass 2: dimmer + shutter open, centered</button>
+      <button data-preset="wash">Wash R, G, B, all (17-19)</button>
+    </div>
+    <div class="form">
+      <label>Universe <input id="sw-uni" type="number" min="0" value="0"></label>
+      <label>From ch <input id="sw-from" type="number" min="1" max="512" value="1"></label>
+      <label>To ch <input id="sw-to" type="number" min="1" max="512" value="9"></label>
+      <label>Value <input id="sw-val" type="number" min="0" max="255" value="255"></label>
+      <label>Hold s <input id="sw-hold" type="number" min="0" step="0.5" value="4"></label>
+      <label>Gap s <input id="sw-gap" type="number" min="0" step="0.5" value="2"></label>
+      <label class="wide">Hold these in every step <input id="sw-base" placeholder="e.g. 1=128,2=128,6=255"></label>
+      <label class="check"><input id="sw-manual" type="checkbox"> Manual (Next/Prev)</label>
+    </div>
+    <div class="row"><button id="sw-start" class="primary">Start sweep</button></div>
+    <details>
+      <summary>Run a probe script</summary>
+      <p class="hint">Same format as artnet.py: <code>seconds:ch=val,ch=val;seconds:...</code></p>
+      <textarea id="sw-script" rows="2">5:17=255;5:18=255;5:19=255;5:17=255,18=255,19=255;2:</textarea>
+      <div class="row"><label class="check"><input id="sw-script-manual" type="checkbox"> Manual</label><button id="sw-runscript">Run script</button></div>
+    </details>
+  </div>
+
+  <div class="card" id="sw-live">
+    <h2>Now sending</h2>
+    <div id="sw-now" class="now">nothing (normal output)</div>
+    <div id="sw-next" class="hint"></div>
+    <div class="row">
+      <button id="sw-prev">◀ Prev</button>
+      <button id="sw-nextb">Next ▶</button>
+      <button id="sw-stop" class="danger">Stop</button>
+    </div>
+    <div class="row">
+      <input id="sw-note" class="grow" placeholder="What did the lights do? (e.g. spot tilted up)">
+      <button id="sw-addnote">Save note</button>
+    </div>
+    <textarea id="sw-log" rows="8" placeholder="Notes appear here, one per step. Copy them into the chat."></textarea>
+    <div class="row"><button id="sw-copy">Copy notes</button><button id="sw-clear">Clear notes</button></div>
+  </div>
+</section>
+
+<!-- SETUP -->
+<section id="tab-setup" class="tab hidden">
+  <div class="card">
+    <h2>Art-Net</h2>
+    <div class="form">
+      <label>Node IP (DMX-AN2) <input id="target"></label>
+      <label>Frames per second <input id="fps" type="number" min="1" max="44"></label>
+    </div>
+    <div class="row"><button id="savecfg" class="primary">Save</button><button id="pollnow">Poll for nodes</button></div>
+    <p class="hint">FPS changes apply after a restart.</p>
+  </div>
+  <div class="card" id="remotecard">
+    <h2>iPad remote</h2>
+    <div id="remote"></div>
+  </div>
+  <div class="card">
+    <h2>Diagnostics</h2>
+    <dl id="diag"></dl>
+    <h3>Nodes that answered ArtPoll</h3>
+    <div id="nodes"></div>
+  </div>
+</section>
+</main>
+
+<script src="app.js"></script>
+<script src="views.js"></script>
+<script src="presets.js"></script>
+<script src="moods.js"></script>
+<script src="show.js"></script>
+<script src="faders.js"></script>
+</body>
+</html>
