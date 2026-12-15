@@ -522,7 +522,9 @@ document.addEventListener("keydown", e => {
   if (tab !== "show" || e.metaKey || e.ctrlKey || e.altKey) return;
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) return;
   const k = e.key.toLowerCase();
-  if (k === "a") { if (!e.repeat) $("#sh-autobtn").click(); }
+  const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+  if (arrow) { if (!aimNudge || !document.querySelector("#tab-show [data-aimpad]")) return; aimNudge(arrow[0], arrow[1], e.shiftKey); }
+  else if (k === "a") { if (!e.repeat) $("#sh-autobtn").click(); }
   else if (k === "b") { if (!e.repeat) $("#sh-blackout").click(); }
   else if (k === "s") { if (!e.repeat) $("#sh-strobe").click(); }
   else if (k === "z") { if (!e.repeat) $("#sh-undo").click(); }
@@ -629,7 +631,7 @@ function renderShow() {
     shSel === "phone" ? phoneInfo : 0]);
   // don't rebuild the schedule while a time or look is being picked
   const editing = shSel === "schedule" && document.activeElement && document.activeElement.closest && document.activeElement.closest("#sh-panel") && /INPUT|SELECT/.test(document.activeElement.tagName);
-  if (sig === showSig || dragging || editing) return;
+  if (sig === showSig || dragging || editing || Date.now() < aimBusyUntil) return;
   showSig = sig;
 
   renderRig(sh);
@@ -793,10 +795,22 @@ function renderLight(panel, g) {
     const pi = chans.findIndex(c => c.type === "pan"), ti = chans.findIndex(c => c.type === "tilt");
     const ax = pi >= 0 ? f0.values[pi] / 255 : 0.5, ay = ti >= 0 ? f0.values[ti] / 255 : 0.5;
     const pts = (state.tools && state.tools.aim_points) || [];
+    const flipX = loadPref("aimflipx", false), flipY = loadPref("aimflipy", false);
+    const dx = flipX ? 1 - ax : ax, dy = flipY ? 1 - ay : ay;
     html += section("Where it points", `<div class="aim">
-        <div class="aim-pad xy" data-aimpad><i class="aim-cross"></i><b class="aim-dot" style="left:${ax * 100}%;top:${ay * 100}%"></b></div>
+        <div class="aim-left">
+          <div class="aim-pad xy" data-aimpad tabindex="0" aria-label="Aim the spots"><i class="aim-cross"></i><b class="aim-dot" style="left:${dx * 100}%;top:${dy * 100}%"></b></div>
+          <div class="aim-nudge">
+            <button data-nudge="-1,0" title="Left" aria-label="Left">◀</button>
+            <button data-nudge="0,-1" title="Up" aria-label="Up">▲</button>
+            <button data-nudge="0,1" title="Down" aria-label="Down">▼</button>
+            <button data-nudge="1,0" title="Right" aria-label="Right">▶</button>
+          </div>
+        </div>
         <div class="aim-side">
-          <p class="hint">Drag on the square to point the spots. Left and right across, the up/down channel down the square.</p>
+          <p class="hint"><b>Trackpad:</b> put the pointer on the square and swipe with two fingers, like scrolling. The spots follow your fingers, no clicking. You can also press and drag anywhere on the square: the light moves from where it is now and never jumps. Arrow keys and ◀ ▲ ▼ ▶ nudge it a little (hold Shift for bigger steps). Double-click sends it straight to that place.</p>
+          <div class="aim-row"><span>How fast it moves</span>${choices("aimspeed", AIM_SPEEDS.map(([n], i) => [n, i]), aimSpeedIdx())}</div>
+          <div class="aim-row"><span>Going the wrong way?</span><div class="sh-choices"><button class="${flipX ? "on" : ""}" data-aimflip="x">Flip left/right</button><button class="${flipY ? "on" : ""}" data-aimflip="y">Flip up/down</button></div></div>
           <div class="aim-pts">
             <button data-aimgo="0.5,0.5">Middle</button>
             ${pts.map(p => `<span class="aim-pt"><button data-aimgo="${p.x},${p.y}">${esc(p.name)}</button><button class="aim-x" data-aimdel="${esc(p.name)}" title="Forget">×</button></span>`).join("")}
@@ -824,22 +838,101 @@ function renderLight(panel, g) {
   });
   const pad = $("[data-aimpad]", panel);
   if (pad) {
-    const dot = $(".aim-dot", pad);
-    const aimAt = e => {
-      const r = pad.getBoundingClientRect();
-      const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
-      dot.style.left = x * 100 + "%"; dot.style.top = y * 100 + "%";
-      throttled("aim" + g.key, () => api("/api/show/aim", { fixtures: g.idx, x, y }));
-    };
-    pad.onpointerdown = e => { e.preventDefault(); pad.setPointerCapture(e.pointerId); dragging++; aimAt(e); pad.onpointermove = aimAt; };
-    pad.onpointerup = pad.onpointercancel = () => { pad.onpointermove = null; dragging = 0; };
-    $$("[data-aimgo]", panel).forEach(b => b.onclick = () => { const [x, y] = b.dataset.aimgo.split(",").map(Number); api("/api/show/aim", { fixtures: g.idx, x, y }); });
-    $$("[data-aimdel]", panel).forEach(b => b.onclick = () => api("/api/aim/save", { name: b.dataset.aimdel, remove: true }));
-    const nm = $("[data-aimname]", panel);
-    const saveAim = () => { if (nm.value.trim()) api("/api/aim/save", { name: nm.value.trim() }); };
-    $("[data-aimsave]", panel).onclick = saveAim;
-    nm.onkeydown = e => { if (e.key === "Enter") saveAim(); };
+    const pi = chans.findIndex(c => c.type === "pan"), ti = chans.findIndex(c => c.type === "tilt");
+    wireAim(panel, pad, g, pi >= 0 ? f0.values[pi] / 255 : 0.5, ti >= 0 ? f0.values[ti] / 255 : 0.5);
   }
+  else aimNudge = null;
+}
+
+// ---------- aiming the spots ----------
+// Made for a Mac trackpad: two-finger swipes and drags move the light from
+// where it already is (scaled by "How fast it moves"), so a light tap or a
+// small slip never throws the spots across the room. A finger on a phone or
+// iPad still puts the light right where it touches.
+const AIM_SPEEDS = [["Slow and exact", 0.25], ["Normal", 0.6], ["Fast", 1.4]];
+function aimSpeedIdx() { const i = loadPref("aimspeed", 1); return AIM_SPEEDS[i] ? i : 1; }
+let aimNudge = null;   // while a moving light's panel is open: (dx, dy, big) => void
+let aimBusyUntil = 0;  // don't rebuild the panel while someone is aiming
+
+function wireAim(panel, pad, g, ax, ay) {
+  const dot = $(".aim-dot", pad);
+  const flip = { x: loadPref("aimflipx", false), y: loadPref("aimflipy", false) };
+  // pos is where the dot sits on the square (0..1), not the DMX value
+  const pos = { x: flip.x ? 1 - ax : ax, y: flip.y ? 1 - ay : ay };
+  const clamp = v => Math.min(1, Math.max(0, v));
+  const send = () => {
+    aimBusyUntil = Date.now() + 1500;
+    dot.style.left = pos.x * 100 + "%"; dot.style.top = pos.y * 100 + "%";
+    const x = flip.x ? 1 - pos.x : pos.x, y = flip.y ? 1 - pos.y : pos.y;
+    throttled("aim" + g.key, () => api("/api/show/aim", { fixtures: g.idx, x, y }));
+  };
+  const moveBy = (dx, dy) => { pos.x = clamp(pos.x + dx); pos.y = clamp(pos.y + dy); send(); };
+  const jumpTo = e => {
+    const r = pad.getBoundingClientRect();
+    pos.x = clamp((e.clientX - r.left) / r.width); pos.y = clamp((e.clientY - r.top) / r.height);
+    send();
+  };
+  const speed = () => AIM_SPEEDS[aimSpeedIdx()][1];
+
+  // press and drag: with a trackpad or mouse the light moves by how far you
+  // move, from where it is now; a finger on a touch screen goes straight there
+  let last = null;
+  pad.onpointerdown = e => {
+    e.preventDefault();
+    pad.focus({ preventScroll: true });
+    pad.setPointerCapture(e.pointerId);
+    dragging++;
+    if (e.pointerType === "touch") jumpTo(e);
+    else { last = { x: e.clientX, y: e.clientY }; pad.classList.add("grab"); }
+    pad.onpointermove = ev => {
+      if (!last) return jumpTo(ev);
+      const r = pad.getBoundingClientRect(), k = speed();
+      moveBy((ev.clientX - last.x) / r.width * k, (ev.clientY - last.y) / r.height * k);
+      last = { x: ev.clientX, y: ev.clientY };
+    };
+  };
+  pad.onpointerup = pad.onpointercancel = () => { pad.onpointermove = null; last = null; dragging = 0; pad.classList.remove("grab"); };
+  pad.ondblclick = jumpTo;
+
+  // two-finger swipe on the trackpad, no clicking needed
+  pad.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = pad.getBoundingClientRect();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
+    // Macs scroll "naturally" by default, so fingers going right give a
+    // negative deltaX. Safari says when that setting is switched off.
+    const sign = e.webkitDirectionInvertedFromDevice === false ? 1 : -1;
+    const k = speed() * 0.6;
+    moveBy(sign * e.deltaX * unit / r.width * k, sign * e.deltaY * unit / r.height * k);
+  }, { passive: false });
+
+  // small steps: arrow keys and the buttons (hold a button to keep going)
+  aimNudge = (dx, dy, big) => { const step = (big ? 0.05 : 0.01) * (speed() / 0.6); moveBy(dx * step, dy * step); };
+  $$("[data-nudge]", panel).forEach(b => {
+    const [dx, dy] = b.dataset.nudge.split(",").map(Number);
+    let t1 = 0, t2 = 0;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = 0; };
+    b.onpointerdown = e => {
+      e.preventDefault(); stop();
+      const big = e.shiftKey;
+      aimNudge(dx, dy, big);
+      t1 = setTimeout(() => { t2 = setInterval(() => aimNudge && aimNudge(dx, dy, big), 60); }, 350);
+    };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
+  });
+
+  const rerender = () => { aimBusyUntil = 0; showSig = ""; renderShow(); };
+  onChoice(panel, "aimspeed", v => { savePref("aimspeed", +v); rerender(); });
+  $$("[data-aimflip]", panel).forEach(b => b.onclick = () => {
+    const k = "aimflip" + b.dataset.aimflip;
+    savePref(k, !loadPref(k, false)); rerender();
+  });
+  $$("[data-aimgo]", panel).forEach(b => b.onclick = () => { const [x, y] = b.dataset.aimgo.split(",").map(Number); api("/api/show/aim", { fixtures: g.idx, x, y }); });
+  $$("[data-aimdel]", panel).forEach(b => b.onclick = () => api("/api/aim/save", { name: b.dataset.aimdel, remove: true }));
+  const nm = $("[data-aimname]", panel);
+  const saveAim = () => { if (nm.value.trim()) api("/api/aim/save", { name: nm.value.trim() }); };
+  $("[data-aimsave]", panel).onclick = saveAim;
+  nm.onkeydown = e => { if (e.key === "Enter") saveAim(); };
 }
 
 // ---------- schedule: a timeline of the night ----------

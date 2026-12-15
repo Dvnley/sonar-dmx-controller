@@ -526,8 +526,16 @@ body[data-tab="faders"] #status.bad, body[data-tab="faders"] #status.mid { displ
 #sh-savewrap input { width: 170px; }
 #sh-undo:disabled { opacity: .4; }
 #sh-checkbtn.on { background: var(--ok); color: #000; }
-.aim { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 16px; align-items: start; }
-.aim-pad { position: relative; aspect-ratio: 1; border-radius: 14px; background: radial-gradient(circle, #1d2433 0, #0d1016 70%); border: 1px solid var(--line); touch-action: none; cursor: crosshair; }
+.aim { display: grid; grid-template-columns: minmax(220px, 360px) 1fr; gap: 16px; align-items: start; }
+.aim-pad.xy { width: 100%; height: auto; }
+.aim-pad { position: relative; aspect-ratio: 1; border-radius: 14px; background: radial-gradient(circle, #1d2433 0, #0d1016 70%); border: 1px solid var(--line); touch-action: none; cursor: grab; outline: none; overscroll-behavior: contain; }
+.aim-pad:hover, .aim-pad:focus { border-color: #5a6b8c; box-shadow: 0 0 0 3px rgba(120,150,255,.15); }
+.aim-pad.grab { cursor: grabbing; }
+.aim-nudge { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.aim-nudge button { padding: 10px 0; font-size: 15px; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.aim-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.aim-row > span { color: var(--dim); font-size: 13px; min-width: 140px; }
+.aim-row .sh-choices { margin: 0; }
 .aim-cross { position: absolute; inset: 0; background: linear-gradient(var(--line), var(--line)) center/1px 100% no-repeat, linear-gradient(var(--line), var(--line)) center/100% 1px no-repeat; pointer-events: none; }
 .aim-dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #fff; box-shadow: 0 0 18px #fff, 0 0 0 4px rgba(255,255,255,.2); pointer-events: none; }
 .aim-side .hint { margin-top: 0; }
@@ -540,7 +548,7 @@ body[data-tab="faders"] #status.bad, body[data-tab="faders"] #status.mid { displ
 .aim-save input { flex: 1; min-width: 0; }
 @media (max-width: 760px) {
   .aim { grid-template-columns: 1fr; }
-  .aim-pad { max-width: 320px; width: 100%; margin: 0 auto; }
+  .aim-left { max-width: 320px; width: 100%; margin: 0 auto; }
   .sh-hitrow .grow { display: none; }
   .sh-chit { flex: 1 1 28%; }
 }
