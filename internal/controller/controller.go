@@ -39,7 +39,10 @@ type Config struct {
 	// AimPoints are saved places for the spots to point at.
 	AimPoints []AimPoint `json:"aim_points,omitempty"`
 	// AutoOn keeps Auto running after a restart.
-	AutoOn          bool `json:"auto_on,omitempty"`
+	AutoOn bool `json:"auto_on,omitempty"`
+	// HolidayLooks is set once the holiday looks have been offered, so
+	// deleting one doesn't bring it back.
+	HolidayLooks    bool `json:"holiday_looks,omitempty"`
 	AutoSensitivity *int `json:"auto_sensitivity,omitempty"`
 }
 
@@ -145,6 +148,7 @@ func New(path string, sender Sender) (*Controller, error) {
 		}
 	}
 	c.normalize()
+	c.addHolidayLooksOnce()
 	if s := c.cfg.AutoSensitivity; s != nil {
 		c.auto.sensitivity = clamp(*s, 0, 100)
 	}

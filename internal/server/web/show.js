@@ -439,32 +439,73 @@ function renderQuickLooks() {
   const el = $("#sh-qlooks");
   const playing = state.schedule.playing_id, auto = !!(state.auto && state.auto.on);
   const limit = window.innerWidth < 760 ? 6 : 12;
-  const sig = JSON.stringify([state.moods.map(m => [m.id, m.name, m.colors]), playing, auto, looksOpen, limit]);
+  const sig = JSON.stringify([state.moods.map(m => [m.id, m.name, m.colors, m.holiday]), playing, auto, looksOpen, limit, new Date().toDateString()]);
   if (sig === qlooksSig) return;
   qlooksSig = sig;
-  if (!state.moods.length) {
+  renderHolidays(playing, auto);
+  const moods = mainLooks();
+  if (!moods.length && !state.moods.length) {
     el.innerHTML = `<button id="sh-addlooks" class="primary">Add the ready-made looks</button>`;
     $("#sh-addlooks").onclick = () => api("/api/mood/starters", {});
     return;
   }
-  const grad = cs => {
-    const c = (cs && cs.length ? cs : ["#333"]).slice(0, 5).map(esc);
-    return c.length === 1 ? c[0] : `linear-gradient(90deg, ${c.join(", ")})`;
-  };
-  const shown = looksOpen ? state.moods : state.moods.slice(0, limit);
+  const shown = looksOpen ? moods : moods.slice(0, limit);
   el.innerHTML = shown.map((m, i) => `
     <button class="sh-qlook${m.id === playing && !auto ? " on" : ""}" data-qlook="${esc(m.id)}">
-      <i class="sh-qbar" style="background:${grad(m.colors)}"></i>
+      <i class="sh-qbar" style="background:${lookGrad(m.colors)}"></i>
       <span>${esc(m.name)}</span>${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}
     </button>`).join("") +
-    (state.moods.length > limit ? `<button class="sh-qlook sh-qmore" id="sh-alllooks"><span>${looksOpen ? "Fewer looks" : `All ${state.moods.length} looks`}</span></button>` : "") +
-    (looksOpen || state.moods.length <= limit ? `<button class="sh-qlook sh-qmore" id="sh-morelooks" title="Adds any ready-made looks you don't have yet"><span>+ New looks</span></button>` : "");
+    (moods.length > limit ? `<button class="sh-qlook sh-qmore" id="sh-alllooks"><span>${looksOpen ? "Fewer looks" : `All ${moods.length} looks`}</span></button>` : "") +
+    (looksOpen || moods.length <= limit ? `<button class="sh-qlook sh-qmore" id="sh-morelooks" title="Adds any ready-made looks you don't have yet"><span>+ New looks</span></button>` : "");
   const all = $("#sh-alllooks");
   if (all) all.onclick = () => { looksOpen = !looksOpen; savePref("looksopen", looksOpen); renderQuickLooks(); };
   const more = $("#sh-morelooks");
   if (more) more.onclick = () => api("/api/mood/starters", {});
   $$("[data-qlook]", el).forEach(b => b.onclick = () => playLook(b.dataset.qlook));
 }
+function lookGrad(cs) {
+  const c = (cs && cs.length ? cs : ["#333"]).slice(0, 5).map(esc);
+  return c.length === 1 ? c[0] : `linear-gradient(90deg, ${c.join(", ")})`;
+}
+// looks that aren't holiday looks; the number keys play these
+function mainLooks() { return state.moods.filter(m => !m.holiday); }
+
+// ---------- holiday looks ----------
+// Their own row, with the next holiday first (a holiday stays first until
+// the day after it).
+const HOLIDAYS = {
+  christmas: ["Christmas", 12, 25, "🎄"], hanukkah: ["Hanukkah", 12, 14, "🕎"], newyear: ["New Year's Eve", 12, 31, "🎆"],
+  valentine: ["Valentine's Day", 2, 14, "❤️"], stpatrick: ["St Patrick's Day", 3, 17, "☘️"], july4: ["Fourth of July", 7, 4, "🎇"],
+  halloween: ["Halloween", 10, 31, "🎃"], thanksgiving: ["Thanksgiving", 11, 26, "🦃"],
+};
+function daysToHoliday(key) {
+  const h = HOLIDAYS[key];
+  if (!h) return 999;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  let d = new Date(today.getFullYear(), h[1] - 1, h[2] + 1);
+  if (d < today) d = new Date(today.getFullYear() + 1, h[1] - 1, h[2] + 1);
+  return Math.round((d - today) / 864e5);
+}
+function renderHolidays(playing, auto) {
+  const el = $("#sh-holidays");
+  if (!el) return;
+  const list = state.moods.filter(m => m.holiday);
+  if (!list.length) {
+    el.innerHTML = state.moods.length ? `<span class="sh-qhead">Holidays</span><button class="sh-small" id="sh-addhol">+ Add holiday looks (Christmas, Halloween and more)</button>` : "";
+    const b = $("#sh-addhol");
+    if (b) b.onclick = () => api("/api/mood/starters", {});
+    return;
+  }
+  const order = [...list].sort((a, b) => daysToHoliday(a.holiday) - daysToHoliday(b.holiday));
+  const next = order[0].holiday;
+  el.innerHTML = `<span class="sh-qhead">Holidays</span>` + order.map(m => {
+    const h = HOLIDAYS[m.holiday] || ["", 0, 0, "★"];
+    return `<button class="sh-hol${m.id === playing && !auto ? " on" : ""}${m.holiday === next ? " next" : ""}" data-hlook="${esc(m.id)}" title="${esc(h[0])}">
+      <i class="sh-qbar" style="background:${lookGrad(m.colors)}"></i><span>${h[3]} ${esc(m.name)}</span></button>`;
+  }).join("");
+  $$("[data-hlook]", el).forEach(b => b.onclick = () => playLook(b.dataset.hlook));
+}
+
 function playLook(id) { api("/api/mood/play", { id, fade: lookFade }); }
 
 if (!loadPref("tipsdone", false)) $("#sh-tips").classList.remove("hidden");
@@ -480,7 +521,7 @@ document.addEventListener("keydown", e => {
   else if (k === "z") { if (!e.repeat) $("#sh-undo").click(); }
   else if (HIT_KEYS[k]) { if (!e.repeat) api("/api/hit", { on: true, color: HIT_KEYS[k] }); }
   else if (k === "f") { if (!e.repeat) { $("#sh-flash").classList.add("on"); api("/api/flash", { on: true }); } }
-  else if (/^[1-9]$/.test(k)) { if (state && state.moods[+k - 1]) playLook(state.moods[+k - 1].id); }
+  else if (/^[1-9]$/.test(k)) { const ml = state ? mainLooks() : []; if (ml[+k - 1]) playLook(ml[+k - 1].id); }
   else return;
   e.preventDefault();
 });
@@ -643,6 +684,11 @@ const FX_PREVIEW = {
   disco: "linear-gradient(90deg,#ff00c8,#ffe600,#00dcff,#5a00ff)",
   waveform: "linear-gradient(90deg,#ff1a1a 0 30%,#ffffff 30% 38%,#1aff3a 38% 62%,#1a50ff 62%)",
   water: "linear-gradient(90deg,#0019ff,#0096ff,#ebf5ff,#0096ff,#0019ff)",
+  twinkle: "radial-gradient(circle at 25% 50%,#fff 0 2px,transparent 3px),linear-gradient(90deg,#d00,#0b0,#ffaa50,#d00)",
+  march: "linear-gradient(90deg,#f00 0 25%,#0f0 25% 50%,#f00 50% 75%,#0f0 75%)",
+  fireworks: "radial-gradient(circle at 30% 50%,#fff 0 2px,#ffb000 3px,transparent 7px),radial-gradient(circle at 72% 45%,#fff 0 2px,#ff2bd6 3px,transparent 7px),#111",
+  candle: "linear-gradient(90deg,#ff5a00,#ff961e,#ff7000,#ff9a28)",
+  spooky: "linear-gradient(90deg,#ff5000,#8200ff 45%,#111 50%,#3cff00)",
 };
 function choices(name, items, current) {
   return `<div class="sh-choices" data-name="${name}">${items.map(([label, v]) =>

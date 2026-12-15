@@ -552,3 +552,11 @@ body[data-tab="faders"] #status.bad, body[data-tab="faders"] #status.mid { displ
 /* Waveform colors */
 .sh-wavepill { background: rgba(90,120,255,.14); color: var(--text); }
 .sh-wavepill i { background: linear-gradient(90deg,#ff2020,#20ff40,#2050ff); box-shadow: none; width: 22px; border-radius: 4px; }
+
+/* holiday looks row */
+.sh-holidays { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.sh-holidays:empty { display: none; }
+.sh-hol { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 12px 9px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-weight: 600; text-align: left; min-width: 130px; }
+.sh-hol span { font-size: 13px; white-space: nowrap; }
+.sh-hol.next { border-color: rgba(255,255,255,.45); }
+.sh-hol.on { border-color: #fff; background: rgba(255,255,255,.08); box-shadow: 0 0 0 1px #fff inset; }
