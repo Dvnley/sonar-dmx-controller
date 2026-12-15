@@ -114,13 +114,29 @@ func (c *Controller) performLook(now time.Time) ([]fixture.Fixture, fixture.Outp
 			fixtures[i] = f
 		}
 	}
+	c.applyCycle(fixtures, now)
+	c.applyMoves(fixtures, now)
 	c.applyPrograms(fixtures, now)
+	if c.dark {
+		for i := range fixtures {
+			fixtures[i].Enabled = false
+		}
+	}
+	c.applyCrossfade(fixtures, now)
+	if c.dark && c.xfade == nil {
+		c.blackout, c.dark, out.Blackout = true, false, true
+	}
+	c.applyPulse(fixtures, now)
 	if !c.flashUntil.IsZero() {
 		if now.Before(c.flashUntil) {
-			if c.flashOnly == nil {
-				return testLook(fixtures, "white"), fixture.Output{Master: 100}
+			col := c.flashColor
+			if col == "" {
+				col = "white"
 			}
-			white := testLook(fixtures, "white")
+			if c.flashOnly == nil {
+				return testLook(fixtures, col), fixture.Output{Master: 100}
+			}
+			white := testLook(fixtures, col)
 			for i := range fixtures {
 				if c.flashOnly[i] {
 					fixtures[i] = white[i]
@@ -191,6 +207,7 @@ func (c *Controller) SetFlash(on bool, targets []int) {
 			c.flashOnly[i] = true
 		}
 	}
+	c.flashColor = "white"
 	if on {
 		c.flashUntil = c.now().Add(flashTimeout)
 	} else {
@@ -263,6 +280,7 @@ func (c *Controller) RecallScene(slot int, fadeSec float64) error {
 	}
 	now := c.now()
 	c.rainbowSec = 0
+	c.stopMotion()
 	c.runs = nil
 	for i, sf := range c.cfg.Scenes[slot].Fixtures {
 		if i >= len(c.cfg.Fixtures) {
