@@ -129,16 +129,73 @@ function paintSegs() {
 }
 paintSegs();
 
-// hold a color button: every light goes that color until you let go
-$$("[data-hit]").forEach(b => {
-  let held = false;
-  const down = e => { e.preventDefault(); if (held) return; held = true; b.classList.add("on"); api("/api/hit", { on: true, color: b.dataset.hit }); };
-  const up = () => { if (!held) return; held = false; b.classList.remove("on"); api("/api/hit", { on: false, color: b.dataset.hit }); };
-  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); down(e); };
-  b.onpointerup = b.onpointercancel = b.onlostpointercapture = up;
+// ---------- hold for color ----------
+// Hold a color (button or its key) and every light goes that color until you
+// let go. Hold it 2 seconds, or turn on Lock, and it stays on until you tap
+// it again. Lights you locked on their own box are left alone.
+const HITS = [
+  ["white", "White", "#ffffff", "w"], ["red", "Red", "#ff2a2a", "r"], ["orange", "Orange", "#ff7a1a", "o"],
+  ["amber", "Amber", "#ffa21a", "m"], ["yellow", "Yellow", "#ffe14a", "y"], ["green", "Green", "#2ad06a", "g"],
+  ["cyan", "Cyan", "#2ae0ff", "c"], ["blue", "Blue", "#2a5bff", "u"], ["purple", "Purple", "#a04bff", "v"],
+  ["pink", "Pink", "#ff4fc0", "k"], ["uv", "UV", "#7a2bff", "x"],
+];
+const HIT_KEYS = Object.fromEntries(HITS.map(h => [h[3], h[0]]));
+const HIT_LOCK_MS = 2000;
+let hitDown = null, hitLockMode = loadPref("hitlock", false);
+function hitLocked() { return (state && state.tools && state.tools.hit_locked) || ""; }
+function hitPress(color) {
+  if (hitDown) return;
+  if (hitLocked() === color) { // tap a locked color to let it go
+    hitDown = { color, done: true };
+    api("/api/hit", { on: false, color });
+  } else if (hitLockMode) {
+    hitDown = { color, done: true };
+    api("/api/hit", { on: true, color, lock: true });
+  } else {
+    const d = hitDown = { color, done: false };
+    api("/api/hit", { on: true, color });
+    d.timer = setTimeout(() => {
+      if (hitDown !== d) return;
+      d.done = true;
+      api("/api/hit", { on: true, color, lock: true });
+    }, HIT_LOCK_MS);
+  }
+  paintHits();
+}
+function hitRelease(color) {
+  const d = hitDown;
+  if (!d || (color && d.color !== color)) return;
+  hitDown = null;
+  clearTimeout(d.timer);
+  if (!d.done) api("/api/hit", { on: false, color: d.color });
+  paintHits();
+}
+function paintHits() {
+  const locked = hitLocked();
+  $$("#sh-chits [data-hit]").forEach(b => {
+    const c = b.dataset.hit, arming = !!(hitDown && hitDown.color === c && !hitDown.done);
+    b.classList.toggle("on", arming || locked === c);
+    b.classList.toggle("locked", locked === c);
+    b.classList.toggle("arming", arming);
+  });
+  const lb = $("#sh-hitlock");
+  lb.classList.toggle("on", hitLockMode);
+  lb.textContent = hitLockMode ? "🔒 Lock on" : "🔓 Lock";
+}
+$("#sh-chits").innerHTML = HITS.map(([id, name, css, key]) =>
+  `<button class="sh-chit" data-hit="${id}" style="--hc:${css}" title="Hold ${name} (key ${key.toUpperCase()}). Hold 2 seconds to lock it on.">${name}<kbd>${key.toUpperCase()}</kbd></button>`).join("");
+$$("#sh-chits [data-hit]").forEach(b => {
+  b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hitPress(b.dataset.hit); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => hitRelease(b.dataset.hit);
   b.oncontextmenu = e => e.preventDefault();
-  window.addEventListener("blur", up);
 });
+window.addEventListener("blur", () => hitRelease());
+$("#sh-hitlock").onclick = () => {
+  hitLockMode = !hitLockMode; savePref("hitlock", hitLockMode);
+  if (!hitLockMode && hitLocked()) api("/api/hit", { on: false });
+  paintHits();
+};
+paintHits();
 
 $("#sh-undo").onclick = () => api("/api/undo", {});
 function saveNowForm() {
@@ -592,7 +649,6 @@ function renderWaveNote() {
 // ---------- quick looks, tips and keys ----------
 let qlooksSig = "";
 let looksOpen = loadPref("looksopen", false);
-const HIT_KEYS = { w: "white", r: "red", u: "blue" };
 function renderQuickLooks() {
   const el = $("#sh-qlooks");
   const playing = state.schedule.playing_id, auto = !!(state.auto && state.auto.on);
@@ -681,7 +737,7 @@ document.addEventListener("keydown", e => {
   else if (k === "z") { if (!e.repeat) $("#sh-undo").click(); }
   else if (k === "d") { if (!e.repeat) $("#cl-drop").click(); }
   else if (k === "p") { if (!e.repeat) $("#cl-cpump").click(); }
-  else if (HIT_KEYS[k]) { if (!e.repeat) api("/api/hit", { on: true, color: HIT_KEYS[k] }); }
+  else if (HIT_KEYS[k]) { if (!e.repeat) hitPress(HIT_KEYS[k]); }
   else if (k === "f") { if (!e.repeat) { $("#sh-flash").classList.add("on"); api("/api/flash", { on: true }); } }
   else if (/^[1-9]$/.test(k)) { const ml = state ? mainLooks() : []; if (ml[+k - 1]) playLook(ml[+k - 1].id); }
   else return;
@@ -689,7 +745,7 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("keyup", e => {
   if (tab === "show" && e.key.toLowerCase() === "f") { $("#sh-flash").classList.remove("on"); api("/api/flash", { on: false }); }
-  if (tab === "show" && HIT_KEYS[e.key.toLowerCase()]) api("/api/hit", { on: false });
+  if (tab === "show" && HIT_KEYS[e.key.toLowerCase()]) hitRelease(HIT_KEYS[e.key.toLowerCase()]);
 });
 
 // ---------- Serato (Ableton Link) ----------
@@ -734,6 +790,7 @@ function renderLink(beat, sh) {
 function renderShow() {
   if (tab !== "show" || !state || !state.show) return;
   const sh = state.show, p = state.perform;
+  paintHits();
 
   // say plainly when the lights can't be reached
   const conn = $("#sh-conn");

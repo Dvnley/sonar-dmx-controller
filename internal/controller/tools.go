@@ -25,11 +25,16 @@ type AimPoint struct {
 }
 
 // HitColors are the colors a hold-to-hit button can flash.
-var HitColors = []string{"white", "red", "green", "blue", "uv", "amber"}
+var HitColors = []string{"white", "red", "orange", "amber", "yellow", "green", "cyan", "blue", "purple", "pink", "uv"}
+
+// hitLockFor is how long a locked color stays on: until it is let go,
+// another look plays or Blackout is pressed, in practice.
+const hitLockFor = 24 * time.Hour
 
 // SetHit holds every light (or the targets) in one color while on, like
-// Flash in a color. color "" is white.
-func (c *Controller) SetHit(on bool, color string, targets []int) error {
+// Flash in a color. color "" is white. With lock the color stays on after
+// the button is let go, until SetHit(false) (or a look or Blackout).
+func (c *Controller) SetHit(on bool, color string, targets []int, lock ...bool) error {
 	if color == "" {
 		color = "white"
 	}
@@ -43,6 +48,11 @@ func (c *Controller) SetHit(on bool, color string, targets []int) error {
 	c.SetFlash(on, targets)
 	c.mu.Lock()
 	c.flashColor = color
+	c.hitLocked = ""
+	if on && len(lock) > 0 && lock[0] {
+		c.flashUntil = c.now().Add(hitLockFor)
+		c.hitLocked = color
+	}
 	c.mu.Unlock()
 	return nil
 }
@@ -259,6 +269,7 @@ type ToolsState struct {
 	CanUndo   bool       `json:"can_undo"`
 	UndoName  string     `json:"undo_name,omitempty"`
 	HitColor  string     `json:"hit_color,omitempty"`
+	HitLocked string     `json:"hit_locked,omitempty"` // a color that stays on
 }
 
 // toolsState must be called with mu held.
@@ -270,8 +281,8 @@ func (c *Controller) toolsState() ToolsState {
 	if x, y, ok := c.aimOf(); ok {
 		s.Aim = &AimPoint{X: x, Y: y}
 	}
-	if !c.flashUntil.IsZero() {
-		s.HitColor = c.flashColor
+	if !c.flashUntil.IsZero() && c.now().Before(c.flashUntil) {
+		s.HitColor, s.HitLocked = c.flashColor, c.hitLocked
 	}
 	if st, i, n := c.checkNow(c.now()); st != nil {
 		s.Check = CheckState{Running: true, Light: c.cfg.Fixtures[st.fixture].Name, Doing: st.label, Step: i + 1, Steps: n}

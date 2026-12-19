@@ -268,6 +268,7 @@ func New(c *controller.Controller, opts Options) http.Handler {
 		var body struct {
 			On       bool            `json:"on"`
 			Color    string          `json:"color"`
+			Lock     bool            `json:"lock"`
 			Fixtures json.RawMessage `json:"fixtures"`
 		}
 		if !decode(w, r, &body) {
@@ -275,7 +276,7 @@ func New(c *controller.Controller, opts Options) http.Handler {
 		}
 		targets, err := parseTargets(body.Fixtures)
 		if err == nil {
-			err = c.SetHit(body.On, body.Color, targets)
+			err = c.SetHit(body.On, body.Color, targets, body.Lock)
 		}
 		result(w, c, err)
 	})

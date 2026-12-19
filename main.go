@@ -24,7 +24,7 @@ import (
 	"github.com/dvnley/sonar-dmx-controller/internal/server"
 )
 
-const version = "0.3 (19 Dec: lock lights)"
+const version = "0.3 (19 Dec: lock lights, color lock)"
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "address for the web UI")

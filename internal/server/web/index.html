@@ -12,7 +12,7 @@
 </head>
 <body>
 <header>
-  <h1>Sonar DMX <small class="ver" title="Build date">19 Dec</small></h1>
+  <h1>Sonar DMX <small class="ver" title="Build">19 Dec · b</small></h1>
   <div id="status" class="pill">checking…</div>
   <nav>
     <button data-tab="show" class="active">Show</button>
@@ -49,7 +49,7 @@
         <li><b>Schedule</b> runs a whole night on its own, and can switch Auto on.</li>
         <li>Before a gig, tap <b>Check my lights</b> at the bottom to see each light answer.</li>
       </ol>
-      <p class="sh-keys">Keys on the Mac: <kbd>A</kbd> Auto · <kbd>B</kbd> Blackout · <kbd>F</kbd> Flash (hold) · <kbd>S</kbd> Strobe · <kbd>Z</kbd> Back · <kbd>D</kbd> Drop · <kbd>P</kbd> Color pump · <kbd>1</kbd>–<kbd>9</kbd> looks · hold <kbd>W</kbd> <kbd>R</kbd> <kbd>U</kbd> for white, red, blue</p>
+      <p class="sh-keys">Keys on the Mac: <kbd>A</kbd> Auto · <kbd>B</kbd> Blackout · <kbd>F</kbd> Flash (hold) · <kbd>S</kbd> Strobe · <kbd>Z</kbd> Back · <kbd>D</kbd> Drop · <kbd>P</kbd> Color pump · <kbd>1</kbd>–<kbd>9</kbd> looks · hold a color's letter (<kbd>W</kbd> white, <kbd>R</kbd> red, <kbd>U</kbd> blue…, shown on each color) for that color, 2 seconds to lock it</p>
     </div>
     <button id="sh-tipsok" class="primary">Got it</button>
   </div>
@@ -122,12 +122,8 @@
 
   <div class="sh-hitrow">
     <span class="sh-qhead">Hold for color</span>
-    <button class="sh-chit" data-hit="white" style="--hc:#fff">White</button>
-    <button class="sh-chit" data-hit="red" style="--hc:#ff2a2a">Red</button>
-    <button class="sh-chit" data-hit="blue" style="--hc:#2a5bff">Blue</button>
-    <button class="sh-chit" data-hit="green" style="--hc:#2ad06a">Green</button>
-    <button class="sh-chit" data-hit="uv" style="--hc:#8a2bff">UV</button>
-    <button class="sh-chit" data-hit="amber" style="--hc:#ffa21a">Amber</button>
+    <span id="sh-chits" class="sh-chits"></span>
+    <button id="sh-hitlock" class="sh-hitlock" title="Lock: a tapped color stays on until you tap it again. You can also hold any color for 2 seconds to lock it.">🔓 Lock</button>
     <span class="grow"></span>
     <span class="sh-qhead">Strobe speed</span>
     <div class="sh-seg" id="sh-strobespeed"><button data-hz="4">Slow</button><button data-hz="8">Medium</button><button data-hz="14">Fast</button></div>

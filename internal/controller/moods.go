@@ -264,7 +264,10 @@ func (c *Controller) playMood(mp *Mood, id string, fadeSec float64) {
 		c.xfade = nil
 	}
 	c.fades = map[int]*fade{}
-	c.flashUntil, c.strobeHz, c.blackout = time.Time{}, 0, false
+	if c.hitLocked == "" {
+		c.flashUntil = time.Time{} // a locked color stays on under new looks
+	}
+	c.strobeHz, c.blackout = 0, false
 	c.runs, c.rainbowSec, c.moves = nil, 0, nil
 	c.cycle, c.pulse, c.playingID, c.dark = nil, 0, id, false
 	c.club = nil

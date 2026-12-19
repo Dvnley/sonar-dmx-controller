@@ -209,6 +209,7 @@ func (c *Controller) SetFlash(on bool, targets []int) {
 		}
 	}
 	c.flashColor = "white"
+	c.hitLocked = ""
 	if on {
 		c.flashUntil = c.now().Add(flashTimeout)
 	} else {

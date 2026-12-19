@@ -94,6 +94,7 @@ type Controller struct {
 	bands    micBands
 	// tools
 	flashColor string
+	hitLocked  string // the held color stays on after letting go
 	undo       *Mood
 	checkFrom  time.Time
 	sendErr    string
@@ -445,6 +446,21 @@ func testLook(src []fixture.Fixture, color string) []fixture.Fixture {
 					f.Set(fixture.Red, 255)
 					f.Set(fixture.Green, 110)
 				}
+			case "orange":
+				f.Set(fixture.Red, 255)
+				f.Set(fixture.Green, 80)
+			case "yellow":
+				f.Set(fixture.Red, 255)
+				f.Set(fixture.Green, 200)
+			case "cyan":
+				f.Set(fixture.Green, 255)
+				f.Set(fixture.Blue, 255)
+			case "purple":
+				f.Set(fixture.Red, 130)
+				f.Set(fixture.Blue, 255)
+			case "pink":
+				f.Set(fixture.Red, 255)
+				f.Set(fixture.Blue, 150)
 			case "white":
 				if !f.Set(fixture.White, 255) {
 					f.Set(fixture.Red, 255)
@@ -588,6 +604,10 @@ func (c *Controller) SetBlackout(on *bool) bool {
 		c.blackout = !c.blackout
 	} else {
 		c.blackout = *on
+	}
+	if c.blackout && c.hitLocked != "" {
+		// a locked color would otherwise shine through the blackout
+		c.flashUntil, c.hitLocked = time.Time{}, ""
 	}
 	return c.blackout
 }

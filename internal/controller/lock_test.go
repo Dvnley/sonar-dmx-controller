@@ -110,3 +110,51 @@ func TestLockKeepsWhatIsShowing(t *testing.T) {
 		t.Fatal("locks kept after a new patch")
 	}
 }
+
+func TestLockedColorStays(t *testing.T) {
+	c, err := New("", &fakeNet{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1000, 0)
+	c.now = func() time.Time { return now }
+	if err := c.SetHit(true, "pink", nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := c.State().Tools; s.HitColor != "pink" || s.HitLocked != "pink" {
+		t.Fatalf("tools %+v", s)
+	}
+	pink := func(what string) {
+		t.Helper()
+		f := c.Frames()[0]
+		if f[16] != 255 || f[17] != 0 || f[18] != 150 { // wash at 17: R G B
+			t.Fatalf("%s: wash %v, want pink", what, f[16:19])
+		}
+	}
+	now = now.Add(time.Minute) // past the 30 s safety release of a plain hold
+	pink("a minute later")
+	c.addShowLooks()
+	if err := c.PlayMood(c.State().Moods[0].ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	pink("after a look")
+	on := true
+	c.SetBlackout(&on)
+	if c.State().Tools.HitLocked != "" {
+		t.Fatal("blackout kept the locked color")
+	}
+	off := false
+	c.SetBlackout(&off)
+	for _, col := range HitColors {
+		if err := c.SetHit(true, col, nil); err != nil {
+			t.Fatal(err)
+		}
+		if f := c.Frames()[0]; f[16]+f[17]+f[18] == 0 && col != "white" && col != "uv" && col != "amber" {
+			t.Fatalf("%s shows nothing on the wash", col)
+		}
+	}
+	_ = c.SetHit(false, "", nil)
+	if c.State().Tools.HitColor != "" {
+		t.Fatal("hit still on")
+	}
+}
