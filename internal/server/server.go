@@ -21,7 +21,14 @@ var webFS embed.FS
 func New(c *controller.Controller, opts Options) http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	mux.Handle("GET /", http.FileServer(http.FS(static)))
+	files := http.FileServer(http.FS(static))
+	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The page is built into the app, with no file dates, so Safari would
+		// guess how long to keep it and could show an older version's screen
+		// after an update. Make it ask every time.
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	}))
 
 	// v0.2 endpoints
 	mux.HandleFunc("GET /api/diag", func(w http.ResponseWriter, r *http.Request) { reply(w, c.Diag()) })
