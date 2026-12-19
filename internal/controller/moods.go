@@ -264,7 +264,10 @@ func (c *Controller) playMood(mp *Mood, id string, fadeSec float64) {
 		c.xfade = nil
 	}
 	c.fades = map[int]*fade{}
-	c.flashUntil, c.strobeHz, c.blackout = time.Time{}, 0, false
+	if c.hitLocked == "" {
+		c.flashUntil = time.Time{} // a locked color stays on under new looks
+	}
+	c.strobeHz, c.blackout = 0, false
 	c.runs, c.rainbowSec, c.moves = nil, 0, nil
 	c.cycle, c.pulse, c.playingID, c.dark = nil, 0, id, false
 	c.club = nil
@@ -281,8 +284,8 @@ func (c *Controller) playMood(mp *Mood, id string, fadeSec float64) {
 			break
 		}
 		f := &c.cfg.Fixtures[i]
-		if len(sf.Values) != len(f.Values) {
-			continue // the patch changed since the mood was saved
+		if len(sf.Values) != len(f.Values) || c.isLocked(i) {
+			continue // the patch changed since the mood was saved, or locked
 		}
 		copy(f.Values, sf.Values)
 		f.Brightness, f.Enabled = sf.Brightness, sf.Enabled
@@ -299,7 +302,7 @@ func (c *Controller) playMood(mp *Mood, id string, fadeSec float64) {
 		run := r
 		run.Fixtures = nil
 		for _, i := range r.Fixtures {
-			if i >= 0 && i < len(c.cfg.Fixtures) && c.cfg.Fixtures[i].HasColor() {
+			if i >= 0 && i < len(c.cfg.Fixtures) && c.cfg.Fixtures[i].HasColor() && !c.isLocked(i) {
 				run.Fixtures = append(run.Fixtures, i)
 			}
 		}
@@ -315,7 +318,7 @@ func (c *Controller) playMood(mp *Mood, id string, fadeSec float64) {
 		run := r
 		run.Fixtures = nil
 		for _, i := range r.Fixtures {
-			if i >= 0 && i < len(c.cfg.Fixtures) && moves(c.cfg.Fixtures[i]) {
+			if i >= 0 && i < len(c.cfg.Fixtures) && moves(c.cfg.Fixtures[i]) && !c.isLocked(i) {
 				run.Fixtures = append(run.Fixtures, i)
 			}
 		}

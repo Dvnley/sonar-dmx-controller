@@ -21,7 +21,14 @@ var webFS embed.FS
 func New(c *controller.Controller, opts Options) http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	mux.Handle("GET /", http.FileServer(http.FS(static)))
+	files := http.FileServer(http.FS(static))
+	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The page is built into the app, with no file dates, so Safari would
+		// guess how long to keep it and could show an older version's screen
+		// after an update. Make it ask every time.
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	}))
 
 	// v0.2 endpoints
 	mux.HandleFunc("GET /api/diag", func(w http.ResponseWriter, r *http.Request) { reply(w, c.Diag()) })
@@ -261,6 +268,7 @@ func New(c *controller.Controller, opts Options) http.Handler {
 		var body struct {
 			On       bool            `json:"on"`
 			Color    string          `json:"color"`
+			Lock     bool            `json:"lock"`
 			Fixtures json.RawMessage `json:"fixtures"`
 		}
 		if !decode(w, r, &body) {
@@ -268,7 +276,7 @@ func New(c *controller.Controller, opts Options) http.Handler {
 		}
 		targets, err := parseTargets(body.Fixtures)
 		if err == nil {
-			err = c.SetHit(body.On, body.Color, targets)
+			err = c.SetHit(body.On, body.Color, targets, body.Lock)
 		}
 		result(w, c, err)
 	})
@@ -419,6 +427,20 @@ func New(c *controller.Controller, opts Options) http.Handler {
 		targets, err := parseTargets(body.Fixtures)
 		if err == nil {
 			err = c.ShowGroup(targets, body.On, body.Level)
+		}
+		result(w, c, err)
+	})
+	mux.HandleFunc("POST /api/show/lock", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Fixtures json.RawMessage `json:"fixtures"`
+			On       bool            `json:"on"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		targets, err := parseTargets(body.Fixtures)
+		if err == nil {
+			err = c.SetLock(targets, body.On)
 		}
 		result(w, c, err)
 	})

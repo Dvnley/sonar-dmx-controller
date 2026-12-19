@@ -8,4 +8,7 @@ xattr -d com.apple.quarantine "$bin" 2>/dev/null
 chmod +x "$bin"
 echo "Starting Sonar DMX Controller with iPad remote. Close this window (or press Ctrl+C) to stop it."
 # caffeinate keeps the Mac awake while the app runs, so a schedule keeps playing.
+# An older copy still running keeps port 8080, so you'd keep seeing the old
+# version after an update. Stop it first.
+pkill -f 'sonar-dmx-mac-' 2>/dev/null && sleep 1
 exec caffeinate -i "$bin" -remote "$@"

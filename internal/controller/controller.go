@@ -44,6 +44,8 @@ type Config struct {
 	// deleting one doesn't bring it back.
 	HolidayLooks    bool `json:"holiday_looks,omitempty"`
 	AutoSensitivity *int `json:"auto_sensitivity,omitempty"`
+	// Locked lights (patch indexes) stay as they are while the show runs.
+	Locked []int `json:"locked,omitempty"`
 }
 
 // UplightProfile is the fixture the v0.2 "fixed 6-slot" API fields refer to.
@@ -92,6 +94,7 @@ type Controller struct {
 	bands    micBands
 	// tools
 	flashColor string
+	hitLocked  string // the held color stays on after letting go
 	undo       *Mood
 	checkFrom  time.Time
 	sendErr    string
@@ -388,6 +391,7 @@ func (c *Controller) frames() map[int][]byte {
 		c.sweep = nil
 	}
 	fixtures, out := c.performLook(now)
+	fixtures, out = c.applyLocks(fixtures, out, now)
 	c.live = fixtures
 	if st, _, _ := c.checkNow(now); st != nil {
 		fixtures, out = checkLook(fixtures, st), fixture.Output{Master: 100}
@@ -442,6 +446,21 @@ func testLook(src []fixture.Fixture, color string) []fixture.Fixture {
 					f.Set(fixture.Red, 255)
 					f.Set(fixture.Green, 110)
 				}
+			case "orange":
+				f.Set(fixture.Red, 255)
+				f.Set(fixture.Green, 80)
+			case "yellow":
+				f.Set(fixture.Red, 255)
+				f.Set(fixture.Green, 200)
+			case "cyan":
+				f.Set(fixture.Green, 255)
+				f.Set(fixture.Blue, 255)
+			case "purple":
+				f.Set(fixture.Red, 130)
+				f.Set(fixture.Blue, 255)
+			case "pink":
+				f.Set(fixture.Red, 255)
+				f.Set(fixture.Blue, 150)
 			case "white":
 				if !f.Set(fixture.White, 255) {
 					f.Set(fixture.Red, 255)
@@ -585,6 +604,10 @@ func (c *Controller) SetBlackout(on *bool) bool {
 		c.blackout = !c.blackout
 	} else {
 		c.blackout = *on
+	}
+	if c.blackout && c.hitLocked != "" {
+		// a locked color would otherwise shine through the blackout
+		c.flashUntil, c.hitLocked = time.Time{}, ""
 	}
 	return c.blackout
 }
@@ -802,6 +825,7 @@ func (c *Controller) SetPatch(fixtures []fixture.Fixture) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cfg.Fixtures = fixtures
+	c.cfg.Locked = nil // the numbers may point at other lights now
 	c.fades = map[int]*fade{}
 	c.runs = nil
 	c.moves = nil
