@@ -288,7 +288,7 @@ func (c *Controller) RecallScene(slot int, fadeSec float64) error {
 			break
 		}
 		f := &c.cfg.Fixtures[i]
-		if len(sf.Values) != len(f.Values) {
+		if len(sf.Values) != len(f.Values) || c.isLocked(i) {
 			continue
 		}
 		c.beginFade(i, seconds(fadeSec), now)

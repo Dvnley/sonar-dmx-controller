@@ -50,6 +50,7 @@ type ShowState struct {
 	Moves     []MoveRun      `json:"moves"`
 	Movements []MovementInfo `json:"movements"`
 	RigOK     bool           `json:"rig_ok"` // the patch has the spots, wash and spider
+	Locked    []int          `json:"locked"` // lights the show leaves alone
 }
 
 func validMovement(id string) bool {
@@ -113,12 +114,15 @@ func (c *Controller) StartMovement(targets []int, run MoveRun) error {
 		return err
 	}
 	var fx []int
-	for _, i := range idx {
+	for _, i := range c.unlockedOnly(idx) {
 		if moves(c.cfg.Fixtures[i]) {
 			fx = append(fx, i)
 		}
 	}
 	if len(fx) == 0 {
+		if len(c.unlockedOnly(idx)) < len(idx) {
+			return errors.New("those lights are locked: unlock them to give them a movement")
+		}
 		return errors.New("no moving lights in that selection")
 	}
 	sort.Ints(fx)
@@ -303,7 +307,11 @@ func (c *Controller) rigOK() bool {
 }
 
 func (c *Controller) showState() ShowState {
-	s := ShowState{Speed: 50, Moves: []MoveRun{}, Movements: Movements, RigOK: c.rigOK()}
+	s := ShowState{Speed: 50, Moves: []MoveRun{}, Movements: Movements, RigOK: c.rigOK(), Locked: []int{}}
+	for i := range c.lockedSet() {
+		s.Locked = append(s.Locked, i)
+	}
+	sort.Ints(s.Locked)
 	if c.showSpeedSet {
 		s.Speed, s.Music = c.showSpeed, c.showMusic
 	} else if len(c.runs) > 0 {

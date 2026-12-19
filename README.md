@@ -145,6 +145,7 @@ these looks, because the wheel's colors aren't mapped yet.
 - **Strobe speed**: Slow, Medium or Fast for the Strobe button.
 - **Looks bar**: pick how looks come in (Snap, Fade, Slow fade), **Back** returns to what was on before the last look (key Z, press again to go forward), and **+ Save what's on** saves the current lights as a look.
 - **Aim the spots**: in the Spots panel, drag on the square to point them, tap Middle, or save places like "Dance floor" and tap them later. Movements keep running around the aim.
+- **Lock lights**: tap a light (say Spots) and press **Lock**, or use the Lock lights row on Everything. A locked light stays exactly as it is: looks, Auto, the schedule, the beat show, effects, flash, strobe and the Master slider all leave it alone, while you can still aim it and change it from its own box. Blackout and Lights off still turn it off. Locks are saved and survive a restart.
 - **Check my lights**: walks each light through red, green, blue and white, and the spots through middle, left, right and both tilts, one light at a time, so you can see before a gig that everything answers.
 - **Auto in the schedule**: a schedule line can be "Auto (follows the music)", and Auto stays on after the app restarts until you turn it off.
 

@@ -41,6 +41,7 @@ function showGroups() {
       color: list.some(f => f.channels.some(c => COLOR_TYPES.includes(c.type))),
       moving: list.some(f => f.channels.some(c => c.type === "pan" || c.type === "tilt")),
       on: list.some(f => f.enabled),
+      locked: list.every(f => (state.show.locked || []).includes(f.index)),
       where: list.length > 1 ? `DMX ${lo}–${hi}` : `DMX ${lo}`,
     });
   }
@@ -69,6 +70,7 @@ function speedWord(s) {
 // what a light is doing, in a few words
 function doing(g) {
   if (!g.on) return "Off";
+  if (g.locked) return "🔒 Locked";
   const run = showRunFor(g, state.perform.runs), mv = showRunFor(g, state.show.moves);
   const parts = [];
   if (run) parts.push(progName(run.program));
@@ -775,7 +777,7 @@ function renderShow() {
   if (!["all", "schedule", "phone"].includes(shSel) && !groups.some(g => g.key === shSel)) shSel = "all";
   const sig = JSON.stringify([groups.map(g => [g.key, g.name, g.on, g.list.map(f => [f.brightness, f.values, f.enabled])]),
     p.runs.map(r => [r.program, r.fixtures, r.variation]), sh.moves.map(r => [r.pattern, r.fixtures, r.size]),
-    sh.rig_ok, rigArmed, showVar, showSize, shSel, showPrograms.length, (state.tools || {}).aim_points,
+    sh.rig_ok, sh.locked, rigArmed, showVar, showSize, shSel, showPrograms.length, (state.tools || {}).aim_points,
     shSel === "schedule" ? [state.schedule, state.moods.map(m => [m.id, m.name, m.colors]), lookDelArmed, schedDay, schedSel, tlDraft] : 0,
     shSel === "phone" ? phoneInfo : 0]);
   // don't rebuild the schedule while a time or look is being picked
@@ -816,7 +818,7 @@ function renderLights(groups) {
   el.innerHTML = `<button class="sh-light ${shSel === "all" ? "sel" : ""}" data-k="all">
       <span class="sh-dots">${anyOn.slice(0, 3).map(g => `<i class="sh-glow" data-i="${g.list[0].index}" style="--lc:${glow(g.list[0].index)}"></i>`).join("")}</span>
       <span class="sh-lname">Everything</span><span class="sh-ldo">All lights</span></button>` +
-    groups.map(g => `<button class="sh-light ${shSel === g.key ? "sel" : ""} ${g.on ? "" : "off"}" data-k="${esc(g.key)}">
+    groups.map(g => `<button class="sh-light ${shSel === g.key ? "sel" : ""} ${g.on ? "" : "off"} ${g.locked ? "locked" : ""}" data-k="${esc(g.key)}">
       <i class="sh-glow" data-i="${g.list[0].index}" style="--lc:${glow(g.list[0].index)}"></i>
       <span class="sh-lname">${esc(g.name)}</span><span class="sh-ldo">${esc(doing(g))}</span></button>`).join("") +
     `<button class="sh-light sh-schedbtn ${shSel === "schedule" ? "sel" : ""}" data-k="schedule">
@@ -868,7 +870,7 @@ function section(title, body, note) {
 
 function renderEverything(panel, groups) {
   const p = state.perform, sh = state.show;
-  const colorGroups = groups.filter(g => g.color && g.on), moveGroups = groups.filter(g => g.moving && g.on);
+  const colorGroups = groups.filter(g => g.color && g.on && !g.locked), moveGroups = groups.filter(g => g.moving && g.on && !g.locked);
   const colorIdx = colorGroups.flatMap(g => g.idx), moveIdx = moveGroups.flatMap(g => g.idx);
   const progs = colorGroups.map(g => (showRunFor(g, p.runs) || {}).program || "");
   const moves = moveGroups.map(g => (showRunFor(g, sh.moves) || {}).pattern || "");
@@ -885,8 +887,16 @@ function renderEverything(panel, groups) {
     html += section("Movement", choices("mv", [["None", ""], ...sh.movements.map(x => [x.name, x.id])], curMove));
     if (curMove && curMove !== "?") html += section("How far they move", choices("size", SHOW_SIZES, showSize));
   }
-  if (!colorIdx.length && !moveIdx.length) html += `<p class="sh-empty">All lights are switched off. Pick a light above to turn it on.</p>`;
+  const lockable = groups.filter(g => g.on || g.locked);
+  if (!colorIdx.length && !moveIdx.length && !lockable.some(g => g.locked)) html += `<p class="sh-empty">All lights are switched off. Pick a light above to turn it on.</p>`;
+  if (lockable.length) html += section("Lock lights", `<div class="sh-choices">${lockable.map(g =>
+    `<button class="sh-lockbtn ${g.locked ? "on" : ""}" data-lock="${esc(g.key)}">${g.locked ? "🔒" : "🔓"} ${esc(g.name)}</button>`).join("")}</div>
+    <p class="hint">A locked light stays exactly as it is: looks, Auto, the schedule, the beat show, effects, flash and strobe all leave it alone. You can still aim it and change it from its own box. Blackout still turns it off.</p>`);
   panel.innerHTML = html;
+  $$("[data-lock]", panel).forEach(b => b.onclick = () => {
+    const g = groups.find(x => x.key === b.dataset.lock);
+    api("/api/show/lock", { fixtures: g.idx, on: !g.locked });
+  });
 
   $$("[data-color]", panel).forEach(b => b.onclick = () => sendShowColor(colorIdx, b.dataset.color));
   onChoice(panel, "fx", v => v ? startProgram(colorIdx, v) : api("/api/program/stop", { fixtures: "all" }));
@@ -920,27 +930,35 @@ function renderLight(panel, g) {
   let html = `<div class="sh-phead">
       <i class="sh-glow big" data-i="${f0.index}" style="--lc:${glow(f0.index)}"></i>
       <div><h2>${esc(g.name)}</h2><p>${esc(g.where)}${g.list.length > 1 ? ` · ${g.list.length} lights` : ""}</p></div>
+      ${g.on || g.locked ? `<button class="sh-lockbtn ${g.locked ? "on" : ""}" data-lockme title="${g.locked ? "Let the show use this light again" : "Keep this light as it is while the show runs"}">${g.locked ? "🔒 Locked" : "🔓 Lock"}</button>` : ""}
       <button class="sh-switch ${g.on ? "on" : ""}" data-onoff><span></span>${g.on ? "On" : "Off"}</button>
     </div>`;
+  if (g.locked) html += `<p class="sh-locknote">🔒 <b>Locked.</b> Looks, Auto, the schedule, the beat show, effects, flash and strobe leave ${g.list.length > 1 ? "these lights" : "this light"} alone. You can still change ${g.list.length > 1 ? "them" : "it"} here. Tap <b>Locked</b> to let the show use ${g.list.length > 1 ? "them" : "it"} again.</p>`;
+  const wireLock = () => { const b = $("[data-lockme]", panel); if (b) b.onclick = () => api("/api/show/lock", { fixtures: g.idx, on: !g.locked }); };
   if (!g.on) {
     html += `<p class="sh-empty">This light is switched off.${g.key === "freedom-flex-h4-ip" ? " Its addresses overlap your other lights, so leave it off unless you re-patch it." : ""}</p>`;
     panel.innerHTML = html;
     $("[data-onoff]", panel).onclick = () => api("/api/show/group", { fixtures: g.idx, on: true });
+    wireLock();
     return;
   }
   html += `<label class="sh-slider sh-level"><span>Brightness</span><input type="range" min="0" max="100" value="${f0.brightness}" data-level><b>${f0.brightness}%</b></label>`;
   if (g.color) {
     html += section("Color", swatches());
-    html += section("Effect", choices("fx", [["None", ""], ...showPrograms.map(x => [x.name, x.id])], run ? run.program : ""));
-    if (run) html += section("Effect colors", choices("pal", showPalettes.map((pl, i) => [pl.name, i]), showVar));
+    if (!g.locked) {
+      html += section("Effect", choices("fx", [["None", ""], ...showPrograms.map(x => [x.name, x.id])], run ? run.program : ""));
+      if (run) html += section("Effect colors", choices("pal", showPalettes.map((pl, i) => [pl.name, i]), showVar));
+    }
   }
   const wheel = chans.findIndex(c => c.type === "color"), gobo = chans.findIndex(c => c.type === "gobo");
   if (wheel >= 0 || gobo >= 0) {
     html += section("Color and pattern", (wheel >= 0 ? chanSlider(g, chans[wheel], wheel, "Color wheel") : "") + (gobo >= 0 ? chanSlider(g, chans[gobo], gobo, "Pattern (gobo)") : ""), "slide until you like it");
   }
   if (g.moving) {
-    html += section("Movement", choices("mv", [["None", ""], ...sh.movements.map(x => [x.name, x.id])], move ? move.pattern : ""));
-    if (move) html += section("How far it moves", choices("size", SHOW_SIZES, showSize));
+    if (!g.locked) {
+      html += section("Movement", choices("mv", [["None", ""], ...sh.movements.map(x => [x.name, x.id])], move ? move.pattern : ""));
+      if (move) html += section("How far it moves", choices("size", SHOW_SIZES, showSize));
+    }
     const pi = chans.findIndex(c => c.type === "pan"), ti = chans.findIndex(c => c.type === "tilt");
     const ax = pi >= 0 ? f0.values[pi] / 255 : 0.5, ay = ti >= 0 ? f0.values[ti] / 255 : 0.5;
     const pts = (state.tools && state.tools.aim_points) || [];
@@ -974,6 +992,7 @@ function renderLight(panel, g) {
   panel.innerHTML = html;
 
   $("[data-onoff]", panel).onclick = () => api("/api/show/group", { fixtures: g.idx, on: false });
+  wireLock();
   const lv = $("[data-level]", panel);
   lv.oninput = () => { lv.nextElementSibling.textContent = lv.value + "%"; throttled("lvl" + g.key, () => api("/api/show/group", { fixtures: g.idx, level: +lv.value })); };
   $$("[data-color]", panel).forEach(b => b.onclick = () => sendShowColor(g.idx, b.dataset.color));

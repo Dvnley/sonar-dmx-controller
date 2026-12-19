@@ -200,7 +200,7 @@ func (c *Controller) startClub(now time.Time) {
 	// every light joins in, at full brightness if it was off
 	for i := range c.cfg.Fixtures {
 		f := &c.cfg.Fixtures[i]
-		if clubRole(*f) == "" {
+		if clubRole(*f) == "" || c.isLocked(i) {
 			continue
 		}
 		f.Enabled = true

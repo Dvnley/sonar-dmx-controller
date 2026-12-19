@@ -248,7 +248,7 @@ func (c *Controller) ShowPoint(id string, index int) error {
 	c.runs, c.rainbowSec = nil, 0
 	now := c.now()
 	for j, sf := range m.Points[index].Fixtures {
-		if j >= len(c.cfg.Fixtures) || len(sf.Values) != len(c.cfg.Fixtures[j].Values) {
+		if j >= len(c.cfg.Fixtures) || len(sf.Values) != len(c.cfg.Fixtures[j].Values) || c.isLocked(j) {
 			continue
 		}
 		c.beginFade(j, 500*time.Millisecond, now)

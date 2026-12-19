@@ -44,6 +44,8 @@ type Config struct {
 	// deleting one doesn't bring it back.
 	HolidayLooks    bool `json:"holiday_looks,omitempty"`
 	AutoSensitivity *int `json:"auto_sensitivity,omitempty"`
+	// Locked lights (patch indexes) stay as they are while the show runs.
+	Locked []int `json:"locked,omitempty"`
 }
 
 // UplightProfile is the fixture the v0.2 "fixed 6-slot" API fields refer to.
@@ -388,6 +390,7 @@ func (c *Controller) frames() map[int][]byte {
 		c.sweep = nil
 	}
 	fixtures, out := c.performLook(now)
+	fixtures, out = c.applyLocks(fixtures, out, now)
 	c.live = fixtures
 	if st, _, _ := c.checkNow(now); st != nil {
 		fixtures, out = checkLook(fixtures, st), fixture.Output{Master: 100}
@@ -802,6 +805,7 @@ func (c *Controller) SetPatch(fixtures []fixture.Fixture) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cfg.Fixtures = fixtures
+	c.cfg.Locked = nil // the numbers may point at other lights now
 	c.fades = map[int]*fade{}
 	c.runs = nil
 	c.moves = nil

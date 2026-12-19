@@ -323,12 +323,15 @@ func (c *Controller) StartProgram(targets []int, run ProgramRun) error {
 		return err
 	}
 	var fx []int
-	for _, i := range idx {
+	for _, i := range c.unlockedOnly(idx) {
 		if c.cfg.Fixtures[i].HasColor() {
 			fx = append(fx, i)
 		}
 	}
 	if len(fx) == 0 {
+		if len(c.unlockedOnly(idx)) < len(idx) {
+			return errors.New("those lights are locked: unlock them to give them an effect")
+		}
 		return errors.New("no color fixtures in that selection")
 	}
 	sort.Ints(fx)

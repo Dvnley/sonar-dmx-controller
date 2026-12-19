@@ -678,3 +678,9 @@ body[data-tab="faders"] #status.bad, body[data-tab="faders"] #status.mid { displ
 .cl-cpump.on { animation: cpump 2s linear infinite; background-size: 300% 100%; box-shadow: 0 0 40px rgba(255,61,127,.6); outline: 4px solid #fff; }
 @keyframes cpump { from { background-position: 0 0; } to { background-position: 300% 0; } }
 .sh-sens select { width: 100%; min-width: 0; }
+
+/* locked lights */
+.sh-lockbtn { min-height: 44px; padding: 8px 14px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+.sh-phead .sh-lockbtn.on, .sh-choices .sh-lockbtn.on { background: #f0b429; color: #1a1300; }
+.sh-light.locked .sh-ldo { color: #f0b429; }
+.sh-locknote { margin: 12px 0 0; padding: 10px 14px; border-radius: 10px; background: rgba(240,180,41,.12); border: 1px solid rgba(240,180,41,.4); }

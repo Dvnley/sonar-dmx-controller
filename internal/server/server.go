@@ -422,6 +422,20 @@ func New(c *controller.Controller, opts Options) http.Handler {
 		}
 		result(w, c, err)
 	})
+	mux.HandleFunc("POST /api/show/lock", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Fixtures json.RawMessage `json:"fixtures"`
+			On       bool            `json:"on"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		targets, err := parseTargets(body.Fixtures)
+		if err == nil {
+			err = c.SetLock(targets, body.On)
+		}
+		result(w, c, err)
+	})
 	mux.HandleFunc("POST /api/faders", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Universe int            `json:"universe"`
