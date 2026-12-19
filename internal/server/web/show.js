@@ -187,17 +187,101 @@ $("#sh-stopall").onclick = async () => {
 // sends steady beats to the controller. The controller turns loudness and
 // beats into slow or fast, calm or busy looks. The meter draws what it hears.
 let autoMic = null, autoSensTouched = 0;
-const micView = { level: 0, bands: new Array(24).fill(0), bpm: 0, conf: 0, beatAt: 0, hitAt: 0, quietFor: 0, heard: 0 };
+let micManual = false;
+const BEAT_LEAD = 45; // ms the lights need to change
+function beatNudge() { return +(localStorage.getItem("beatnudge") || 0); } // the Perform tab's "Listen" button wants the mic
+const micView = { level: 0, bands: new Array(24).fill(0), bpm: 0, conf: 0, beatAt: 0, hitAt: 0, quietFor: 0, heard: 0, blockAt: 0, startedAt: 0, device: "", lost: "" };
+
+// Safari only lets sound start inside a tap or click. Waiting for the mic
+// permission first, then making the audio context, left it paused for good
+// ("Listening…" forever). So one audio context lives for the whole page, and
+// every tap or key press wakes it, before anything waits.
+let micCtx = null;
+function micWake() {
+  if (!micOK) return null;
+  try {
+    if (!micCtx || micCtx.state === "closed") micCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (micCtx.state !== "running") micCtx.resume().catch(() => {});
+  } catch (e) { console.log("audio context", e); }
+  return micCtx;
+}
+document.addEventListener("pointerdown", micWake, true);
+document.addEventListener("keydown", micWake, true);
+
+// which input to listen to: the Mac's default input can be a DJ controller or
+// an audio interface rather than the built-in mic, so it can be picked
+async function openMicStream() {
+  const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  const want = localStorage.getItem("micdev") || "";
+  if (want) {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: want } } }); }
+    catch (e) { if (e.name !== "OverconstrainedError" && e.name !== "NotFoundError") throw e; }
+  }
+  return navigator.mediaDevices.getUserMedia({ audio: base });
+}
+async function fillMicList() {
+  const sel = $("#sh-micdev");
+  if (!sel || !micOK || !navigator.mediaDevices.enumerateDevices) return;
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default"); } catch (e) { return; }
+  const want = localStorage.getItem("micdev") || "";
+  const opts = [["", "Mac's default input"]].concat(devs.map((d, i) => [d.deviceId, d.label || `Input ${i + 1}`]));
+  const html = opts.map(([v, t]) => `<option value="${esc(v)}"${v === want ? " selected" : ""}>${esc(t)}</option>`).join("");
+  if (sel.dataset.h !== html) { sel.dataset.h = html; sel.innerHTML = html; }
+}
+if (micOK && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", fillMicList);
+fillMicList();
+$("#sh-micdev").onchange = async e => {
+  localStorage.setItem("micdev", e.target.value);
+  micWake();
+  if (autoMic) await micRestart();
+};
+function micNeeded() { return micWanted() || !!(state && state.auto && state.auto.on); }
+async function micRestart() {
+  if (autoMic) { autoMic.stop(); autoMic = null; }
+  if (!micNeeded()) return;
+  try { autoMic = await autoMicStart(); micView.lost = ""; }
+  catch (e) { micView.lost = "Could not open the mic: " + e.message; }
+}
+function micStop() { if (autoMic) { autoMic.stop(); autoMic = null; } }
+
+// a small FFT, so the spectrum belongs to exactly the samples in each block
+// (reading an AnalyserNode when a message arrives gave late, repeated frames)
+function makeFFT(N) {
+  const rev = new Uint32Array(N), cos = new Float32Array(N / 2), sin = new Float32Array(N / 2), win = new Float32Array(N);
+  const bits = Math.log2(N);
+  for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); rev[i] = r; }
+  for (let i = 0; i < N / 2; i++) { cos[i] = Math.cos(-2 * Math.PI * i / N); sin[i] = Math.sin(-2 * Math.PI * i / N); }
+  for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+  const re = new Float32Array(N), im = new Float32Array(N);
+  // fills out (N/2 bins) with dB, like AnalyserNode.getFloatFrequencyData
+  return (x, out) => {
+    for (let i = 0; i < N; i++) { re[rev[i]] = x[i] * win[i]; im[rev[i]] = 0; }
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1, step = N / size;
+      for (let i = 0; i < N; i += size) for (let j = 0; j < half; j++) {
+        const k = j * step, a = i + j, b = a + half;
+        const tr = re[b] * cos[k] - im[b] * sin[k], ti = re[b] * sin[k] + im[b] * cos[k];
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+      }
+    }
+    for (let i = 0; i < N / 2; i++) out[i] = 10 * Math.log10((re[i] * re[i] + im[i] * im[i]) / (N * N) + 1e-20);
+  };
+}
 
 async function autoMicStart() {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === "suspended") await ctx.resume();
+  const ctx = micWake(); // before waiting, while the tap still counts
+  const stream = await openMicStream();
+  if (ctx.state !== "running") ctx.resume().catch(() => {}); // never wait on this: Safari can hold it until the next tap
   const src = ctx.createMediaStreamSource(stream);
-  const an = ctx.createAnalyser();
-  an.fftSize = 1024; an.smoothingTimeConstant = 0;
-  const sr = ctx.sampleRate, binHz = sr / an.fftSize;
-  const spec = new Float32Array(an.frequencyBinCount), prev = new Float32Array(an.frequencyBinCount);
+  const track = stream.getAudioTracks()[0];
+  micView.device = track ? track.label : "";
+  micView.startedAt = performance.now(); micView.blockAt = 0; micView.lost = "";
+  fillMicList(); // names show up once the mic is allowed
+  const N = 1024, BLOCK = 512;
+  const sr = ctx.sampleRate, binHz = sr / N;
+  const fft = makeFFT(N), ring = new Float32Array(N);
+  const spec = new Float32Array(N / 2), prev = new Float32Array(N / 2).fill(-100);
   const lo = Math.max(1, Math.round(40 / binHz)), hi = Math.round(4000 / binHz);
   // 24 log-spaced bands, 40 Hz - 12 kHz, for the picture
   const edges = [];
@@ -207,18 +291,29 @@ async function autoMicStart() {
   const bandBins = [[hz(40), hz(200)], [hz(200), hz(2500)], [hz(2500), hz(12000)]];
   const bandPeak = [-80, -80, -80], bandVal = [0, 0, 0];
   let bandSent = 0;
-  let sum = 0, n = 0, sent = 0, lastOnset = 0, lastFlux = 0, rising = false;
+  let sum = 0, n = 0, sent = 0, lastOnset = -1e9, lastFlux = 0, rising = false;
   let period = 0, nextBeat = 0;
-  const dt = 512 / sr * 1000;
+  const dt = BLOCK / sr * 1000;
+  // time comes from the samples, not from when the message arrived, so a busy
+  // page can't bunch hits together and wreck the tempo
+  let at = 0, wall0 = 0;
+  // quieter rooms count when the mic sensitivity is up
+  const gate = () => Math.pow(2, (50 - ((state && state.auto && state.auto.sensitivity) ?? 50)) / 25);
   const onBlock = d => {
-    const now = performance.now();
+    const real = performance.now();
+    if (!wall0 || real - (wall0 + at) > 500 || real - (wall0 + at) < -500) wall0 = real - at; // resync after a pause
+    at += dt;
+    const now = wall0 + at;
+    micView.blockAt = real;
+    ring.copyWithin(0, d.length); ring.set(d, N - d.length);
     let e = 0;
     for (let i = 0; i < d.length; i++) e += d[i] * d[i];
     sum += e; n += d.length;
     const rms = Math.sqrt(e / d.length);
+    const g = gate();
     micView.level = Math.max(rms, micView.level * 0.9);
     // spectrum and flux
-    an.getFloatFrequencyData(spec);
+    fft(ring, spec);
     let flux = 0;
     for (let i = lo; i < hi; i++) {
       const m = Math.max(spec[i], -100);
@@ -226,6 +321,8 @@ async function autoMicStart() {
       if (diff > 0) flux += diff * (i < 10 ? 2 : 1); // weigh the kick drum
       prev[i] = m;
     }
+    for (let i = 0; i < lo; i++) prev[i] = Math.max(spec[i], -100);
+    for (let i = hi; i < spec.length; i++) prev[i] = Math.max(spec[i], -100);
     for (let b = 0; b < 24; b++) {
       let mx = -100;
       for (let i = edges[b]; i < Math.max(edges[b + 1], edges[b] + 1) && i < spec.length; i++) mx = Math.max(mx, spec[i]);
@@ -241,22 +338,30 @@ async function autoMicStart() {
     if (flux > lastFlux) rising = true;
     else if (rising) {
       rising = false;
-      if (lastFlux > thr && now - lastOnset > 220 && rms > 0.002) {
-        lastOnset = now; micView.hitAt = now;
-        onsets.push(now);
-        while (onsets.length && now - onsets[0] > 10000) onsets.shift();
-        tempo();
+      if (lastFlux > thr && now - lastOnset > 220 && rms > 0.002 * g) {
+        // the peak shows up a block after the drum hit, and the FFT window
+        // is centred half a block back
+        const hitT = now - 1.5 * dt;
+        lastOnset = now; micView.hitAt = real;
+        onsets.push(hitT);
+        while (onsets.length && hitT - onsets[0] > 10000) onsets.shift();
+        tempo(hitT);
         // pull the beat clock towards the hit when it lands near a beat
-        if (period && Math.abs(now - nextBeat) < period * 0.2) nextBeat = nextBeat + (now - nextBeat) * 0.5;
-        else if (period && Math.abs(now - (nextBeat - period)) < period * 0.2) nextBeat = now + period;
+        // (gently, so one stray snare can't knock it off)
+        if (period && Math.abs(hitT - nextBeat) < period * 0.2) nextBeat += (hitT - nextBeat) * 0.35;
+        else if (period && Math.abs(hitT - (nextBeat - period)) < period * 0.2) nextBeat += (hitT - (nextBeat - period)) * 0.35;
       }
     }
     lastFlux = flux;
     // the beat clock: only steady beats go to the controller
-    if (period && now >= nextBeat) {
+    // Beats go out a little early: the lights take a frame or two (Art-Net,
+    // wireless DMX, the fixture itself) to change, and the beat clock knows
+    // when the next kick is due. "Beat timing" moves it by hand.
+    const lead = BEAT_LEAD - beatNudge();
+    if (period && now + lead >= nextBeat) {
       if (micView.conf >= 0.35 && now - lastOnset < 3000) {
-        micView.beatAt = now;
-        fetch("/api/beat", { method: "POST", body: '{"source":"mic"}' }).catch(() => {});
+        micView.beatAt = real + Math.max(0, nextBeat - now);
+        fetch("/api/beat", { method: "POST", body: JSON.stringify({ source: "mic", bpm: +(60000 / period).toFixed(2) }) }).catch(() => {});
       }
       nextBeat += period;
       if (nextBeat < now) nextBeat = now + period;
@@ -271,23 +376,23 @@ async function autoMicStart() {
       const v = Math.min(1, Math.max(0, 1 - (bandPeak[j] - db) / 24));
       bandVal[j] = v > bandVal[j] ? v : bandVal[j] + (v - bandVal[j]) * 0.25; // quick up, gentle down
     }
-    if (rms < 0.0008) bandVal.fill(0);
-    if (now - bandSent >= 50) {
-      bandSent = now;
+    if (rms < 0.0008 * g) bandVal.fill(0);
+    if (real - bandSent >= 50) {
+      bandSent = real;
       fetch("/api/mic/bands", { method: "POST", body: JSON.stringify({ bass: +bandVal[0].toFixed(3), mid: +bandVal[1].toFixed(3), high: +bandVal[2].toFixed(3) }) }).catch(() => {});
     }
-    micView.quietFor = rms < 0.0015 ? micView.quietFor + dt : 0;
-    if (now - sent >= 250) {
-      sent = now;
+    micView.quietFor = rms < 0.0015 * g ? micView.quietFor + dt : 0;
+    if (real - sent >= 250) {
+      sent = real;
       const level = Math.sqrt(sum / Math.max(n, 1));
       sum = 0; n = 0;
-      micView.heard = now;
+      micView.heard = real;
       fetch("/api/auto/level", { method: "POST", body: JSON.stringify({ level }) }).catch(() => {});
     }
   };
   // tempo: score the gaps between nearby hits, folded into 80-160 BPM by
   // halving (never by thirds, which mistakes 124 BPM for 83)
-  function tempo() {
+  function tempo(now) {
     const score = new Float32Array(81); // 80..160 BPM
     let total = 0;
     for (let i = 0; i < onsets.length; i++) {
@@ -313,16 +418,38 @@ async function autoMicStart() {
       const cur = Math.round(micView.bpm - 80);
       if (cur >= 0 && cur <= 80 && score[cur] > score[best] * 0.75) best = cur;
     }
-    const bpm = 80 + best;
+    // between whole BPMs: a 0.5 BPM error drifts a beat off in under a minute
+    let frac = 0;
+    if (best > 0 && best < 80) {
+      const a = score[best - 1], b = score[best], c = score[best + 1], den = a - 2 * b + c;
+      if (den < 0) frac = Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den));
+    }
+    const bpm = 80 + best + frac;
     if (micView.conf >= 0.35) {
       const p = 60000 / bpm;
-      if (!period || Math.abs(p - period) > period * 0.04) { period = p; nextBeat = performance.now() + p; }
+      if (!period || Math.abs(p - period) > period * 0.04) { period = p; nextBeat = now + p; }
+      else period += (p - period) * 0.3; // small changes: follow without losing the beat (it used to stay a few % off for good)
       micView.bpm = bpm;
     }
   }
-  src.connect(an);
-  const untap = await micTap(ctx, an, 512, onBlock);
-  return { stop() { untap(); an.disconnect(); src.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); micView.bpm = 0; micView.conf = 0; } };
+  const untap = await micTap(ctx, src, BLOCK, onBlock);
+  let stopped = false;
+  const inst = {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      untap(); src.disconnect(); stream.getTracks().forEach(t => t.stop());
+      micView.bpm = 0; micView.conf = 0; micView.blockAt = 0;
+    },
+  };
+  // unplugged, another app took it, or the Mac slept: start again by itself
+  if (track) track.onended = () => {
+    if (autoMic !== inst) return;
+    micView.lost = "The mic stopped. Starting it again…";
+    micStop();
+    setTimeout(() => { if (!autoMic) micRestart(); }, 1000);
+  };
+  return inst;
 }
 
 // the picture of what the mic hears
@@ -339,7 +466,7 @@ async function autoMicStart() {
   g.setTransform(r, 0, 0, r, 0, 0);
   g.clearRect(0, 0, w, h);
   const now = performance.now();
-  const beat = Math.max(0, 1 - (now - micView.beatAt) / 250);
+  const beat = now < micView.beatAt ? 0 : Math.max(0, 1 - (now - micView.beatAt) / 250);
   const hit = Math.max(0, 1 - (now - micView.hitAt) / 150);
   // beat light
   const cx = 26, cy = h / 2;
@@ -360,18 +487,24 @@ async function autoMicStart() {
   g.fillRect(x0, 2, (w - x0 - 8) * lv, 3);
   // words
   const t = $("#sh-vizt");
-  const say = micView.quietFor > 4000 ? "Can't hear anything. Turn the music up, move the Mac nearer, or raise the mic sensitivity."
-    : micView.bpm && micView.conf >= 0.35 ? `Hearing the beat · ${micView.bpm} BPM`
+  const stalled = micView.startedAt && now - (micView.blockAt || micView.startedAt) > 1500;
+  const dev = micView.device ? ` (${micView.device.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, "")})` : "";
+  const say = micView.lost ? micView.lost
+    : stalled ? "Safari has the mic paused. Click anywhere on this page to wake it."
+    : micView.quietFor > 4000 ? `Can't hear anything${dev}. Turn the music up, move the Mac nearer, pick another input, or raise the mic sensitivity.`
+    : micView.quietFor > 4000 ? "Can't hear anything. Turn the music up, move the Mac nearer, or raise the mic sensitivity."
+    : micView.bpm && micView.conf >= 0.35 ? `Hearing the beat · ${Math.round(micView.bpm)} BPM`
     : micView.level > 0.003 ? "Hearing music, finding the beat…" : "Listening…";
   if (t.textContent !== say) t.textContent = say;
 })();
 
 $("#sh-autobtn").onclick = async () => {
+  micWake();
   const on = !(state && state.auto && state.auto.on);
   if (on && micOK && !autoMic) {
-    try { autoMic = await autoMicStart(); } catch (e) { autoMic = null; showError("Could not open the mic: " + e.message + ". In Safari, allow the microphone for this page (Safari › Settings for This Website)."); }
+    try { autoMic = await autoMicStart(); } catch (e) { autoMic = null; showError(micError(e)); }
   }
-  if (!on && autoMic) { autoMic.stop(); autoMic = null; }
+  if (!on && autoMic && !micWanted()) micStop();
   await api("/api/auto", { on });
 };
 $("#sh-autosens").oninput = e => {
@@ -379,6 +512,12 @@ $("#sh-autosens").oninput = e => {
   $("#sh-autosensv").textContent = sensWord(+e.target.value);
   throttled("autosens", () => api("/api/auto", { sensitivity: +e.target.value }));
 };
+// lights land before or after the kick? slide it until they hit together
+function nudgeWord(v) { return v === 0 ? "On the beat" : v < 0 ? `${-v} ms earlier` : `${v} ms later`; }
+$("#sh-nudge").value = beatNudge();
+$("#sh-nudgev").textContent = nudgeWord(beatNudge());
+$("#sh-nudge").title = "If the lights change after the kick drum, slide left. If they change before it, slide right.";
+$("#sh-nudge").oninput = e => { localStorage.setItem("beatnudge", e.target.value); $("#sh-nudgev").textContent = nudgeWord(+e.target.value); };
 function sensWord(v) { return v < 25 ? "Low" : v < 45 ? "Lower" : v <= 55 ? "Normal" : v <= 75 ? "Higher" : "High"; }
 
 function renderAuto() {
@@ -404,22 +543,32 @@ function renderAuto() {
   if (el.dataset.t !== txt) {
     el.dataset.t = txt; el.innerHTML = txt;
     const l = $("#sh-autolisten");
-    if (l) l.onclick = async () => { try { autoMic = await autoMicStart(); } catch (e) { showError("Could not open the mic: " + e.message); } };
+    if (l) l.onclick = async () => { micWake(); try { autoMic = await autoMicStart(); } catch (e) { showError(micError(e)); } };
   }
   if (Date.now() - autoSensTouched > 3000) { $("#sh-autosens").value = a.sensitivity; $("#sh-autosensv").textContent = sensWord(a.sensitivity); }
-  $(".sh-sens").classList.toggle("hidden", !micOK);
-  if (!a.on && !micWanted() && autoMic) { autoMic.stop(); autoMic = null; }
+  document.querySelectorAll(".sh-sens").forEach(el => el.classList.toggle("hidden", !micOK));
+  if (!a.on && !micWanted() && autoMic) micStop();
   renderWaveNote();
+  syncMicButton();
 }
 
 // ---------- Waveform colors ----------
 // The effect needs the mic; Safari only opens it after a tap or click.
 function waveformOn() { return !!(state && state.perform && (state.perform.runs || []).some(r => r.program === "waveform")); }
 // the beat show also listens, for its drops and breaks
-function micWanted() { return waveformOn() || !!(state && state.club && state.club.on); }
+function micWanted() { return micManual || waveformOn() || !!(state && state.club && state.club.on); }
+let micAsked = 0;
 async function waveMicStart() {
-  if (!micOK || autoMic || !micWanted()) return;
-  try { autoMic = await autoMicStart(); } catch (e) { showError("Could not open the mic: " + e.message + ". In Safari, allow the microphone for this page (Safari › Settings for This Website)."); }
+  if (!micOK || autoMic || !micWanted() || Date.now() - micAsked < 1500) return;
+  micAsked = Date.now();
+  try { autoMic = await autoMicStart(); } catch (e) { showError(micError(e)); }
+}
+function micError(e) {
+  if (e && (e.name === "NotAllowedError" || e.name === "SecurityError"))
+    return "Safari isn't allowed to use the mic. In Safari, choose Safari › Settings for This Website, set Microphone to Allow, then click again. Also check System Settings › Privacy & Security › Microphone has Safari ticked.";
+  if (e && e.name === "NotFoundError") return "No mic found. Plug one in, or pick another input under the Auto box.";
+  if (e && e.name === "NotReadableError") return "Another app is holding the mic. Close it (or pick another input under the Auto box) and click again.";
+  return "Could not open the mic: " + (e && e.message);
 }
 document.addEventListener("click", () => setTimeout(waveMicStart, 300), true);
 function renderWaveNote() {

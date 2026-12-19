@@ -454,7 +454,7 @@ nav .morebtn:hover { color: var(--text); }
 .sh-autotxt { color: var(--dim); font-size: 13px; line-height: 1.45; }
 .sh-auto.on .sh-autotxt { color: var(--text); font-size: 15px; font-weight: 600; }
 .sh-autotxt .sh-small { margin-left: 8px; }
-.sh-sens { display: grid; grid-template-columns: auto 1fr 64px; gap: 10px; align-items: center; }
+.sh-sens { display: grid; grid-template-columns: 104px 1fr 84px; gap: 10px; align-items: center; }
 .sh-sens span { color: var(--dim); font-size: 12px; }
 .sh-sens b { font-size: 12px; text-align: right; font-weight: 600; }
 .sh-sens input { width: 100%; min-width: 0; }
@@ -677,3 +677,4 @@ body[data-tab="faders"] #status.bad, body[data-tab="faders"] #status.mid { displ
 .cl-cpump small { font-size: 14px; opacity: .9; }
 .cl-cpump.on { animation: cpump 2s linear infinite; background-size: 300% 100%; box-shadow: 0 0 40px rgba(255,61,127,.6); outline: 4px solid #fff; }
 @keyframes cpump { from { background-position: 0 0; } to { background-position: 300% 0; } }
+.sh-sens select { width: 100%; min-width: 0; }

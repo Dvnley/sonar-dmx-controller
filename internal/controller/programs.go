@@ -100,6 +100,9 @@ type BeatClock struct {
 	// and taps while it keeps coming
 	linkSeen  time.Time
 	linkPeers int
+	// steady mic beats in a row
+	micRun  int
+	micLast time.Time
 }
 
 // linkLive is true while a Link session keeps announcing its tempo.
@@ -187,7 +190,13 @@ func (b *BeatClock) state(now time.Time) BeatState {
 }
 
 // Beat records a beat from the mic detector or a tap.
-func (c *Controller) Beat(source string) {
+func (c *Controller) Beat(source string) { c.BeatBPM(source, 0) }
+
+// BeatBPM records a beat. The Mac's mic listener keeps its own steady beat
+// clock and sends its tempo with each beat; that tempo is used as it is,
+// because working it out again from when the messages arrive added network
+// jitter and made the lights drift off the music.
+func (c *Controller) BeatBPM(source string, bpm float64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if source != "tap" {
@@ -201,6 +210,20 @@ func (c *Controller) Beat(source string) {
 	fresh := source == "tap" && (len(b.taps) == 0 || now.Sub(b.taps[len(b.taps)-1]) > 2*time.Second)
 	b.beat(now, source)
 	if source != "tap" {
+		if bpm >= 60 && bpm <= 200 {
+			b.period = time.Duration(60 / bpm * float64(time.Second))
+		}
+		// four steady beats from the mic: make what is playing follow them,
+		// like a tap or Serato does
+		if b.period > 0 && b.micRun > 0 && now.Sub(b.micLast) < 2*b.period {
+			b.micRun++
+		} else {
+			b.micRun = 1
+		}
+		b.micLast = now
+		if b.micRun == 4 {
+			c.syncToBeat(now)
+		}
 		return
 	}
 	if fresh {
