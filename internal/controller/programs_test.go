@@ -2,6 +2,7 @@ package controller
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 )
@@ -148,4 +149,26 @@ func TestLiveColorsFollowPrograms(t *testing.T) {
 		}
 	}
 	t.Errorf("live colors did not move with the chase: %v", first)
+}
+
+// The Mac's mic listener sends its own tempo: that tempo is used as sent,
+// however jittery the arrival times, and four steady beats make what is
+// playing follow the beat.
+func TestMicBeatTempoAndSync(t *testing.T) {
+	c, now := newTest(t)
+	gaps := []int{470, 510, 455, 520, 480}
+	for _, g := range gaps {
+		c.BeatBPM("mic", 124)
+		*now = now.Add(time.Duration(g) * time.Millisecond)
+	}
+	c.mu.Lock()
+	bpm := 60 / c.beats.period.Seconds()
+	music := c.showMusic
+	c.mu.Unlock()
+	if math.Abs(bpm-124) > 0.01 {
+		t.Fatalf("bpm = %.2f, want 124", bpm)
+	}
+	if !music {
+		t.Fatal("steady mic beats should make the show follow the beat")
+	}
 }

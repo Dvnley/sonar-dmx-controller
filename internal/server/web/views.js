@@ -410,24 +410,35 @@ $("#tap").onpointerdown = e => { e.preventDefault(); fetch("/api/beat", { method
 // ---------- music: beat detection from the Mac's mic ----------
 // Browsers only allow the mic on secure pages, which includes
 // http://127.0.0.1 on the Mac but not the iPad remote over Wi-Fi.
-let mic = null;
 const micOK = window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
 if (!micOK) {
   $("#mic").disabled = true;
   $("#michint").textContent = "Mic listening only works in the browser on the Mac itself. Use TAP here.";
 }
 $("#mic").textContent = `Listen with this ${here}'s mic`;
+// the same listener as Auto and the Show tab (show.js), so there is only one
+// mic open and every part of the app gets the same steady beats
 $("#mic").onclick = async () => {
-  if (mic) { mic.stop(); mic = null; $("#mic").textContent = `Listen with this ${here}'s mic`; $("#mic").classList.remove("primary"); return; }
-  try {
-    mic = await startMic();
-    $("#mic").textContent = "Stop listening";
-    $("#mic").classList.add("primary");
-    $("#michint").textContent = "Listening for the kick drum. Keep this page open.";
-  } catch (e) {
-    $("#michint").textContent = "Could not open the mic: " + e.message;
+  micWake();
+  if (micManual) {
+    micManual = false;
+    if (!micNeeded()) micStop();
+  } else {
+    micManual = true;
+    if (!autoMic) {
+      try { autoMic = await autoMicStart(); } catch (e) { micManual = false; $("#michint").textContent = "Could not open the mic: " + e.message; }
+    }
   }
+  syncMicButton();
 };
+function syncMicButton() {
+  if (!micOK) return;
+  const on = micManual && !!autoMic;
+  $("#mic").textContent = on ? "Stop listening" : `Listen with this ${here}'s mic`;
+  $("#mic").classList.toggle("primary", on);
+  if (on) $("#michint").textContent = micView.bpm && micView.conf >= 0.35 ? `Hearing the beat · ${Math.round(micView.bpm)} BPM` : "Listening for the beat. Keep this page open.";
+  else if (!$("#michint").textContent.startsWith("Could not")) $("#michint").textContent = "";
+}
 
 // micTap hands blocks of mic samples to onBlock. It uses an AudioWorklet, so
 // the listening runs off the audio thread: a ScriptProcessor sat in Safari's
@@ -451,9 +462,13 @@ async function micTap(ctx, input, frames, onBlock) {
   }
 }
 registerProcessor("sonar-tap", SonarTap);`;
-      const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
-      await ctx.audioWorklet.addModule(url);
-      URL.revokeObjectURL(url);
+      // once per audio context: a second registerProcessor throws, which
+      // used to drop us onto the ScriptProcessor that made audio skip
+      if (!ctx.sonarTapReady) ctx.sonarTapReady = (async () => {
+        const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+        try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+      })();
+      try { await ctx.sonarTapReady; } catch (e) { ctx.sonarTapReady = null; throw e; }
       const node = new AudioWorkletNode(ctx, "sonar-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { n: frames } });
       node.port.onmessage = e => onBlock(e.data);
       input.connect(node);
@@ -472,28 +487,3 @@ registerProcessor("sonar-tap", SonarTap);`;
   return () => { proc.onaudioprocess = null; input.disconnect(proc); proc.disconnect(); sink.disconnect(); };
 }
 
-async function startMic() {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const src = ctx.createMediaStreamSource(stream);
-  const lp = ctx.createBiquadFilter();
-  lp.type = "lowpass"; lp.frequency.value = 150;
-  const hist = [];
-  let last = 0;
-  const onBlock = d => {
-    let e = 0;
-    for (let i = 0; i < d.length; i++) e += d[i] * d[i];
-    e /= d.length;
-    const avg = hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : e;
-    hist.push(e);
-    if (hist.length > 43) hist.shift();
-    const now = performance.now();
-    if (hist.length > 20 && e > avg * 1.6 && e > 1e-5 && now - last > 280) {
-      last = now;
-      fetch("/api/beat", { method: "POST", body: '{"source":"mic"}' }).catch(() => {});
-    }
-  };
-  src.connect(lp);
-  const untap = await micTap(ctx, lp, 1024, onBlock);
-  return { stop() { untap(); src.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); } };
-}

@@ -346,10 +346,11 @@ func New(c *controller.Controller, opts Options) http.Handler {
 	})
 	mux.HandleFunc("POST /api/beat", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Source string `json:"source"`
+			Source string  `json:"source"`
+			BPM    float64 `json:"bpm"`
 		}
 		if decode(w, r, &body) {
-			c.Beat(body.Source)
+			c.BeatBPM(body.Source, body.BPM)
 			w.WriteHeader(http.StatusNoContent)
 		}
 	})
