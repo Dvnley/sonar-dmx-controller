@@ -6,13 +6,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Sonar DMX">
-<meta name="theme-color" content="#171a21">
+<meta name="theme-color" content="#0b0c0f">
 <title>Sonar DMX Controller</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>Sonar DMX <small class="ver" title="Build">19 Dec · b</small></h1>
+  <h1><span class="logo" aria-hidden="true"></span>Sonar DMX <small class="ver" title="Build">21 Dec</small></h1>
   <div id="status" class="pill">checking…</div>
   <nav>
     <button data-tab="show" class="active">Show</button>
@@ -54,102 +54,111 @@
     <button id="sh-tipsok" class="primary">Got it</button>
   </div>
 
-  <div class="sh-auto" id="sh-auto">
-    <button id="sh-autobtn" class="sh-autobtn"><b>Auto</b><small id="sh-autosub">Let the music run the lights</small></button>
-    <div class="sh-autoinfo">
-      <div class="sh-meter"><i id="sh-autometer"></i></div>
-      <div id="sh-autotxt" class="sh-autotxt"></div>
-      <div class="sh-viz hidden"><canvas id="sh-viz"></canvas><span id="sh-vizt"></span></div>
-      <label class="sh-sens"><span>Listen to</span><select id="sh-micdev"><option value="">Mac's default input</option></select><b></b></label>
-      <label class="sh-sens"><span>Mic sensitivity</span><input id="sh-autosens" type="range" min="0" max="100"><b id="sh-autosensv"></b></label>
-      <label class="sh-sens"><span>Beat timing</span><input id="sh-nudge" type="range" min="-150" max="150" step="10"><b id="sh-nudgev"></b></label>
-    </div>
-  </div>
-
-  <button id="cl-cpump" class="cl-cpump"><b>COLOR PUMP</b><small id="cl-cpumpsub">One tap: solid colors pumping on the beat, no flashing · key P</small></button>
-
-  <div class="cl" id="cl">
-    <div class="cl-top">
-      <button id="cl-on" class="cl-onbtn"><b>Beat show</b><small id="cl-onsub">Club routines on the beat, with build-ups and drops</small></button>
-    </div>
-    <div class="cl-stage">
-      <div class="cl-bpmbox">
-        <div class="cl-bpmnum"><b id="cl-bpmn">120</b><span>BPM</span></div>
-        <div class="cl-src" id="cl-src"></div>
-        <div class="cl-now"><b id="cl-section">Off</b></div>
+  <div class="sh-deck">
+      <div class="sh-bar">
+        <div class="sh-hits">
+          <button id="sh-blackout" class="sh-bo">Blackout</button>
+          <button id="sh-flash" class="sh-hit">Flash <small>hold</small></button>
+          <button id="sh-strobe" class="sh-hit">Strobe</button>
+          <button id="sh-tap" class="sh-hit sh-taphit">TAP <small id="sh-tapsub">sync to the beat</small></button>
+        </div>
+        <label class="sh-dial"><span>Brightness</span><input id="sh-master" type="range" min="0" max="100"><b id="sh-masterv"></b></label>
+        <label class="sh-dial"><span>Speed</span><input id="sh-speed" type="range" min="0" max="100"><b id="sh-speedword"></b></label>
+        <div class="sh-dial sh-strobesp"><span>Strobe</span><div class="sh-seg" id="sh-strobespeed"><button data-hz="4">Slow</button><button data-hz="8">Med</button><button data-hz="14">Fast</button></div></div>
       </div>
-      <div class="cl-clock">
-        <div class="cl-beats" id="cl-beats"><i>1</i><i>2</i><i>3</i><i>4</i></div>
-        <div class="cl-bars" id="cl-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="cl-barlabel" id="cl-barlabel"></div>
+    <div class="sh-pills">
+      <span class="sh-linkpill hidden" id="sh-link"></span>
+      <span class="sh-linkpill sh-wavepill hidden" id="sh-wave"></span>
+    </div>
+  </div>
+
+  <div class="sh-grid">
+    <div class="sh-colmain">
+      <div class="sh-card sh-lookscard">
+          <div class="sh-lookbar">
+            <span class="sh-qhead">Looks</span>
+            <div class="sh-seg" id="sh-fade" title="How long a look takes to fade in"><button data-fade="0">Snap</button><button data-fade="1.5">Fade</button><button data-fade="4">Slow fade</button></div>
+            <span class="grow"></span>
+            <button id="sh-undo" class="sh-small" title="Go back to what was on before">↶ Back</button>
+            <span id="sh-savewrap"><button id="sh-savenow" class="sh-small">+ Save what's on</button></span>
+          </div>
+          <div class="sh-qlooks" id="sh-qlooks"></div>
+          <div class="sh-holidays" id="sh-holidays"></div>
       </div>
-      <button id="cl-tap" class="cl-tapbig"><b>TAP</b><small>first tap is the 1</small></button>
-    </div>
-    <div class="cl-acts">
-      <button id="cl-drop" class="cl-act cl-dropbtn">DROP<small>key D</small></button>
-      <button id="cl-build" class="cl-act cl-buildbtn">Build up<small>then drop</small></button>
-      <button id="cl-break" class="cl-act">Break<small>calm part</small></button>
-      <button id="cl-one" class="cl-act">Tap on the 1<small>keeps the tempo</small></button>
-    </div>
-    <div class="cl-modes" id="cl-modes"></div>
-    <label class="sh-small cl-nf" id="cl-nfwrap"><input type="checkbox" id="cl-nf"> No white flashes or strobe (builds and drops change color instead)</label>
-    <p class="cl-note" id="cl-note"></p>
-    <details class="cl-more" id="cl-more">
-      <summary>More settings: pump, build length, half time, colors</summary>
-      <div class="cl-opts">
-        <label class="sh-dial cl-pump"><span>Pump</span><input id="cl-pump" type="range" min="0" max="100"><b id="cl-pumpv"></b></label>
-        <div class="cl-opt"><span class="sh-qhead">Build length</span><div class="sh-seg" id="cl-bars-len"><button data-v="2">2 bars</button><button data-v="4">4 bars</button><button data-v="8">8 bars</button></div></div>
-        <div class="cl-opt"><span class="sh-qhead">Feel</span><div class="sh-seg" id="cl-feel"><button data-v="0.5">Half time</button><button data-v="1">Normal</button><button data-v="2">Double</button></div></div>
-        <label class="sh-small cl-autob"><input type="checkbox" id="cl-autob"> Build up and drop by itself</label>
+      <div class="cl" id="cl">
+        <div class="cl-top">
+          <button id="cl-on" class="cl-onbtn"><b>Beat show</b><small id="cl-onsub">Club routines on the beat, with build-ups and drops</small></button>
+        </div>
+        <div class="cl-stage">
+          <div class="cl-bpmbox">
+            <div class="cl-bpmnum"><b id="cl-bpmn">120</b><span>BPM</span></div>
+            <div class="cl-src" id="cl-src"></div>
+            <div class="cl-now"><b id="cl-section">Off</b></div>
+          </div>
+          <div class="cl-clock">
+            <div class="cl-beats" id="cl-beats"><i>1</i><i>2</i><i>3</i><i>4</i></div>
+            <div class="cl-bars" id="cl-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="cl-barlabel" id="cl-barlabel"></div>
+          </div>
+          <button id="cl-tap" class="cl-tapbig"><b>TAP</b><small>first tap is the 1</small></button>
+        </div>
+        <div class="cl-acts">
+          <button id="cl-drop" class="cl-act cl-dropbtn">DROP<small>key D</small></button>
+          <button id="cl-build" class="cl-act cl-buildbtn">Build up<small>then drop</small></button>
+          <button id="cl-break" class="cl-act">Break<small>calm part</small></button>
+          <button id="cl-one" class="cl-act">Tap on the 1<small>keeps the tempo</small></button>
+        </div>
+        <div class="cl-modes" id="cl-modes"></div>
+        <label class="sh-small cl-nf" id="cl-nfwrap"><input type="checkbox" id="cl-nf"> No white flashes or strobe (builds and drops change color instead)</label>
+        <p class="cl-note" id="cl-note"></p>
+        <details class="cl-more" id="cl-more">
+          <summary>More settings: pump, build length, half time, colors</summary>
+          <div class="cl-opts">
+            <label class="sh-dial cl-pump"><span>Pump</span><input id="cl-pump" type="range" min="0" max="100"><b id="cl-pumpv"></b></label>
+            <div class="cl-opt"><span class="sh-qhead">Build length</span><div class="sh-seg" id="cl-bars-len"><button data-v="2">2 bars</button><button data-v="4">4 bars</button><button data-v="8">8 bars</button></div></div>
+            <div class="cl-opt"><span class="sh-qhead">Feel</span><div class="sh-seg" id="cl-feel"><button data-v="0.5">Half time</button><button data-v="1">Normal</button><button data-v="2">Double</button></div></div>
+            <label class="sh-small cl-autob"><input type="checkbox" id="cl-autob"> Build up and drop by itself</label>
+          </div>
+          <div class="cl-cols" id="cl-cols"></div>
+        </details>
       </div>
-      <div class="cl-cols" id="cl-cols"></div>
-    </details>
-  </div>
+      <div class="sh-card sh-lightscard">
+        <div class="sh-cardhead"><span class="sh-qhead">Lights</span><small>Pick one to change just that light</small></div>
+          <div class="sh-lights" id="sh-lights"></div>
 
-  <div class="sh-bar">
-    <div class="sh-hits">
-      <button id="sh-blackout" class="sh-bo">Blackout</button>
-      <button id="sh-flash" class="sh-hit">Flash <small>hold</small></button>
-      <button id="sh-strobe" class="sh-hit">Strobe</button>
-      <button id="sh-tap" class="sh-hit sh-taphit">TAP <small id="sh-tapsub">sync to the beat</small></button>
+          <div class="sh-panel" id="sh-panel"></div>
+      </div>
+      <div class="sh-foot">
+        <label class="sh-small sh-beat"><input type="checkbox" id="sh-music"> Follow the beat</label>
+        <span class="sh-bpm" id="sh-bpm"></span>
+        <span class="grow"></span>
+        <button id="sh-checkbtn" class="sh-small">Check my lights</button>
+        <button id="sh-phone" class="sh-small">Use your phone</button>
+        <button id="sh-stopall" class="sh-small">Stop all effects</button>
+      </div>
     </div>
-    <label class="sh-dial"><span>Brightness</span><input id="sh-master" type="range" min="0" max="100"><b id="sh-masterv"></b></label>
-    <label class="sh-dial"><span>Speed</span><input id="sh-speed" type="range" min="0" max="100"><b id="sh-speedword"></b></label>
-  </div>
 
-  <span class="sh-linkpill hidden" id="sh-link"></span>
-  <span class="sh-linkpill sh-wavepill hidden" id="sh-wave"></span>
-
-  <div class="sh-hitrow">
-    <span class="sh-qhead">Hold for color</span>
-    <span id="sh-chits" class="sh-chits"></span>
-    <button id="sh-hitlock" class="sh-hitlock" title="Lock: a tapped color stays on until you tap it again. You can also hold any color for 2 seconds to lock it.">🔓 Lock</button>
-    <span class="grow"></span>
-    <span class="sh-qhead">Strobe speed</span>
-    <div class="sh-seg" id="sh-strobespeed"><button data-hz="4">Slow</button><button data-hz="8">Medium</button><button data-hz="14">Fast</button></div>
-  </div>
-
-  <div class="sh-lookbar">
-    <span class="sh-qhead">Looks</span>
-    <div class="sh-seg" id="sh-fade" title="How long a look takes to fade in"><button data-fade="0">Snap</button><button data-fade="1.5">Fade</button><button data-fade="4">Slow fade</button></div>
-    <span class="grow"></span>
-    <button id="sh-undo" class="sh-small" title="Go back to what was on before">↶ Back</button>
-    <span id="sh-savewrap"><button id="sh-savenow" class="sh-small">+ Save what's on</button></span>
-  </div>
-  <div class="sh-qlooks" id="sh-qlooks"></div>
-  <div class="sh-holidays" id="sh-holidays"></div>
-
-  <div class="sh-lights" id="sh-lights"></div>
-
-  <div class="sh-panel" id="sh-panel"></div>
-
-  <div class="sh-foot">
-    <label class="sh-small sh-beat"><input type="checkbox" id="sh-music"> Follow the beat</label>
-    <span class="sh-bpm" id="sh-bpm"></span>
-    <span class="grow"></span>
-    <button id="sh-checkbtn" class="sh-small">Check my lights</button>
-    <button id="sh-phone" class="sh-small">Use your phone</button>
-    <button id="sh-stopall" class="sh-small">Stop all effects</button>
+    <aside class="sh-colside">
+      <div class="sh-auto" id="sh-auto">
+        <button id="sh-autobtn" class="sh-autobtn"><b>Auto</b><small id="sh-autosub">Let the music run the lights</small></button>
+        <div class="sh-autoinfo">
+          <div class="sh-meter"><i id="sh-autometer"></i></div>
+          <div id="sh-autotxt" class="sh-autotxt"></div>
+          <div class="sh-viz hidden"><canvas id="sh-viz"></canvas><span id="sh-vizt"></span></div>
+          <label class="sh-sens"><span>Listen to</span><select id="sh-micdev"><option value="">Mac's default input</option></select><b></b></label>
+          <label class="sh-sens"><span>Mic sensitivity</span><input id="sh-autosens" type="range" min="0" max="100"><b id="sh-autosensv"></b></label>
+          <label class="sh-sens"><span>Beat timing</span><input id="sh-nudge" type="range" min="-150" max="150" step="10"><b id="sh-nudgev"></b></label>
+        </div>
+      </div>
+      <button id="cl-cpump" class="cl-cpump"><b>COLOR PUMP</b><small id="cl-cpumpsub">One tap: solid colors pumping on the beat, no flashing · key P</small></button>
+      <div class="sh-card sh-hitcard">
+          <div class="sh-hitrow">
+            <div class="sh-cardhead"><span class="sh-qhead">Hold for color</span></div>
+            <span id="sh-chits" class="sh-chits"></span>
+            <button id="sh-hitlock" class="sh-hitlock" title="Lock: a tapped color stays on until you tap it again. You can also hold any color for 2 seconds to lock it.">🔓 Lock</button>
+          </div>
+      </div>
+    </aside>
   </div>
 </section>
 

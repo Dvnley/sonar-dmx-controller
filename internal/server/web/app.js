@@ -624,9 +624,9 @@ $("#pollnow").onclick = async () => { await api("/api/poll", {}); setTimeout(ref
 function renderDiag() {
   const pill = $("#status");
   if (!diag) { pill.className = "pill bad"; pill.textContent = "app not responding"; return; }
-  if (diag.an2_online) { pill.className = "pill ok"; pill.textContent = `AN2 online (${diag.target})`; }
-  else if (diag.artnet_ip_ok) { pill.className = "pill mid"; pill.textContent = `On ${diag.interface_network}, ${diag.target} not answering`; }
-  else { pill.className = "pill bad"; pill.textContent = inApp
+  if (diag.an2_online) { pill.className = "pill ok"; pill.textContent = "Lights connected"; pill.title = `AN2 online (${diag.target})`; }
+  else if (diag.artnet_ip_ok) { pill.className = "pill mid"; pill.textContent = "AN2 not answering"; pill.title = `On ${diag.interface_network}, ${diag.target} not answering`; }
+  else { pill.className = "pill bad"; pill.textContent = "AN2 not connected"; pill.title = inApp
     ? `No network for ${diag.target}: set the iPad's Ethernet to 2.0.0.2 / 255.0.0.0`
     : `No network for ${diag.target}: set USB Ethernet to 2.0.0.2 / 255.0.0.0`; }
   const rows = [
